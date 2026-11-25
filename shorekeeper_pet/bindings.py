@@ -3,12 +3,20 @@ import copy,math
 from .voice_pool import clean_clips,clips_for
 PLAYBACKS={'once':'播放一次','loop':'正向循环','pingpong':'往返循环'}
 MANUAL={'pet','feed','hover','drag','drop','doubleclick'}
+# Held by the mouse: dragging lasts until the button is released, hovering until the pointer leaves. Entered any
+# other way (a chained next state, a live state, a command), they end on their own after a short while instead.
+GESTURES={'drag','hover'}
+GESTURE_SECONDS=4.0
+# Art that is not a state of its own and by default shows another state's art, including the user's choice for it.
+# 'peek' is the pose tucked against a screen edge (edge_dock.py).
+ART_FALLBACK={'peek':'hover'}
 NUMBERS={'speed':(.1,4),'hold_seconds':(0,600),'loop_seconds':(0,3600),'bubble_seconds':(0,600),'font_size':(0,40),'audio_delay':(0,60),'audio_chance':(0,100),'audio_min_interval':(0,3600)}
 
 class BindingMap:
     def __init__(self,defaults,assets,once_states,saved=None,baseline=None):
         self.defaults=defaults; self.assets=set(assets); self.once_states=set(once_states)
         self.states=set().union(*(set(p) for p in defaults.values())); self.overrides={}
+        self.states|={art for art,source in ART_FALLBACK.items() if source in self.states}
         self.baseline={state:self.clean(value) for state,value in (baseline or {}).items() if state in self.states and isinstance(value,dict)}
         if isinstance(saved,dict):
             for state,item in saved.items():
@@ -32,16 +40,22 @@ class BindingMap:
             elif key=='audio_clips' and isinstance(value,list): result[key]=clean_clips(value)
         return result
 
+    def default_asset(self,pack,state):
+        preset=self.defaults[pack]
+        if state in preset: return preset[state]
+        if state in ART_FALLBACK: return self.resolve(pack,ART_FALLBACK[state])['asset']
+        return preset['idle']
+
     def resolve(self,pack,state):
-        preset=self.defaults[pack]; item=self.overrides.get(state,{})
-        result=dict(asset=preset.get(state,preset['idle']),playback='once' if state in self.once_states else 'pingpong',speed=1.0,hold_seconds=2.0,loop_seconds=5.0 if state in MANUAL-{'drag','hover'} else 0.0,next_state='auto',interruptible=state not in MANUAL|{'done','error'},bubble_mode='auto',bubble_text='',bubble_seconds=10.0,font_family='',font_size=0.0,audio_file='',audio_enabled=True,audio_delay=0.0)
+        preset=self.defaults[pack]; item=self.overrides.get(state,{}); fallback=self.default_asset(pack,state)
+        result=dict(asset=fallback,playback='once' if state in self.once_states else 'pingpong',speed=1.0,hold_seconds=2.0,loop_seconds=5.0 if state in MANUAL-{'drag','hover'} else 0.0,next_state='auto',interruptible=state not in MANUAL|{'done','error'},bubble_mode='auto',bubble_text='',bubble_seconds=10.0,font_family='',font_size=0.0,audio_file='',audio_enabled=True,audio_delay=0.0)
         result.update(audio_avoid_repeat=True,audio_subtitles=True,audio_policy='turn' if state=='thinking' else ('session' if state=='idle' else 'entry'),audio_chance=20.0,audio_min_interval=300.0)
         base=self.baseline.get(state,{})
         result.update(base); result.update(item)
         voice=item if 'audio_clips' in item or 'audio_file' in item else base
         result['audio_clips']=clips_for(voice); result['custom']=bool(item)
-        if result['asset'] not in self.assets: result['asset']=base.get('asset',preset.get(state,preset['idle']))
-        if result['asset'] not in self.assets: result['asset']=preset.get(state,preset['idle'])
+        if result['asset'] not in self.assets: result['asset']=base.get('asset',fallback)
+        if result['asset'] not in self.assets: result['asset']=fallback
         return result
 
     def set(self,state,**changes):
@@ -60,20 +74,29 @@ class PlaybackController:
     """One entry per real event; finished one-shots do not retrigger on polling."""
     def __init__(self,resolve,duration,now=0):
         self.resolve=resolve; self.duration=duration; self.state='idle'; self.started=now; self.serial=0
-        self.live_state='idle'; self.live_key=None; self.consumed_key=None; self.owner='live'; self.hard_deadline=None
-    def enter(self,state,now,owner='interaction',hard_limit=None):
-        self.state=state; self.started=now; self.owner=owner; self.serial+=1
+        self.live_state='idle'; self.live_key=None; self.consumed_key=None; self.owner='live'; self.hard_deadline=None; self.held=False
+    def enter(self,state,now,owner='interaction',hard_limit=None,held=False):
+        """held: a drag or hover kept up by the mouse, which ends it; any other entry of them ends by itself."""
+        self.state=state; self.started=now; self.owner=owner; self.serial+=1; self.held=held
         self.hard_deadline=now+hard_limit if hard_limit is not None else None
+    def loose_gesture(self):
+        return self.state in GESTURES and not self.held and self.owner!='preview'
+    def deadline(self,binding):
+        duration,ping=self.duration(binding['asset']); deadline=playback_seconds(binding,duration,ping)
+        # Nothing but the mouse would end a loose drag or hover: give it a bounded run, at least one full cycle.
+        if self.loose_gesture() and deadline is None: deadline=max(GESTURE_SECONDS,ping/1000/binding['speed'])
+        return deadline
     def set_live(self,state,key,now):
         changed=key!=self.live_key; self.live_state=state; self.live_key=key
-        if changed and self.owner not in ('preview','notification') and (self.serial==0 or self.resolve(self.state)['interruptible']): self.enter(state,now,'live')
+        if changed and self.owner not in ('preview','notification') and (self.serial==0 or self.loose_gesture() or self.resolve(self.state)['interruptible']): self.enter(state,now,'live')
     def resume(self,now): self.enter('idle' if self.consumed_key==self.live_key else self.live_state,now,'live')
     def tick(self,now):
-        b=self.resolve(self.state); duration,ping=self.duration(b['asset']); deadline=playback_seconds(b,duration,ping)
+        b=self.resolve(self.state); deadline=self.deadline(b)
         hard=self.hard_deadline is not None and now>=self.hard_deadline
-        if not hard and (b['next_state']=='hold' or deadline is None or now-self.started<deadline): return
+        hold=b['next_state']=='hold' and not self.loose_gesture()
+        if not hard and (hold or deadline is None or now-self.started<deadline): return
         target=b['next_state']
-        if target=='auto' or hard:
+        if target=='auto' or target=='hold' or hard:
             if self.state==self.live_state: self.consumed_key=self.live_key
             self.resume(now)
         else:

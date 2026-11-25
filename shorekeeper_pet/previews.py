@@ -162,7 +162,7 @@ class CardPreview(QWidget):
         out_box=QRectF(edge-6-side,bottom-side,side,side)
         def tucked_box():
             from .edge_dock import wall_fraction
-            frac=wall_fraction(self.art('hover',0));return QRectF(edge-side*frac,bottom-side,side,side)
+            frac=wall_fraction(self.art('peek',0));return QRectF(edge-side*frac,bottom-side,side,side)
         label=''
         if o['fullscreen_hide'] and ms>=11500:
             self.draw_art(p,out_box,'idle',ms,opacity=0.)
@@ -173,8 +173,8 @@ class CardPreview(QWidget):
             self.draw_art(p,QRectF(screen.center().x()-side/2,bottom-side,side,side),'idle',ms);label='贴边藏起已关闭'
         elif ms<2500:self.draw_art(p,out_box,'idle',ms);label='靠边待机'
         elif ms<3000:
-            k=(ms-2500)/500;a,b=out_box,tucked_box();self.draw_art(p,QRectF(a.left()+(b.left()-a.left())*k,a.top(),side,side),'hover',ms);label=f"安静 {o['dock_tuck_seconds']} 秒后藏起"
-        elif ms<6000:self.draw_art(p,tucked_box(),'hover',ms);label=f"安静 {o['dock_tuck_seconds']} 秒后藏起"
+            k=(ms-2500)/500;a,b=out_box,tucked_box();self.draw_art(p,QRectF(a.left()+(b.left()-a.left())*k,a.top(),side,side),'peek',ms);label=f"安静 {o['dock_tuck_seconds']} 秒后藏起"
+        elif ms<6000:self.draw_art(p,tucked_box(),'peek',ms);label=f"安静 {o['dock_tuck_seconds']} 秒后藏起"
         elif ms<6400:
             k=(ms-6000)/400;a,b=tucked_box(),out_box;self.draw_art(p,QRectF(a.left()+(b.left()-a.left())*k,a.top(),side,side),'writing',ms);label='有任务时出来'
         else:self.draw_art(p,out_box,'writing' if ms<9000 else 'idle',ms);label='有任务时出来' if ms<9000 else '靠边待机'

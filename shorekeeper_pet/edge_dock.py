@@ -1,7 +1,8 @@
 """Dock the pet at a screen edge after it is dragged there.
 
 Docked, it has two poses. Out: in full view against the edge, with its ordinary animations, including the quiet idle.
-Tucked: half behind the edge, peeking out with the hover art (flipped on the left edge).
+Tucked: half behind the edge, peeking out with the peek art (flipped on the left edge). The peek art is the hover art
+unless another one is chosen for it in the interaction studio (贴边探头).
 It comes out while a task runs, while it has something to say, while the pointer is on it, and when the user has been
 away from the computer for a while. It tucks itself away again once everything has been quiet for the delay chosen
 in the settings. A pointer that only peeks at a tucked pet sends it back in shortly after leaving.
@@ -82,7 +83,7 @@ class EdgeDock:
             self.side=side;self.area=QRect(area);self.quiet_since=None;self.place(True,animate=False)
 
     def art(self):
-        return self.pet.binding('hover')['asset']
+        return self.pet.binding('peek')['asset']
 
     def visible_fraction(self):
         """How much of the tucked art stays on screen: up to just past the wall it peeks from, if it has one."""
@@ -164,6 +165,10 @@ class EdgeDock:
         if self.pet.underMouse() or self.pet.drag_offset is not None:self.timer.start(PEEK_MS);return
         self.peeking=False
         if not self.wants_out():self.place(True)
+
+    def refit(self):
+        """The peek art changed: tucked, the cut through the new art decides how far it sits behind the edge."""
+        if self.docked and self.tucked:self.place(True,animate=False)
 
     def undock(self):
         self.side=None;self.area=None;self.tucked=False;self.peeking=False;self.quiet_since=None;self.animation.stop();self.timer.stop()

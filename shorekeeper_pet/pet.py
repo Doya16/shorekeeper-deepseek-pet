@@ -222,12 +222,14 @@ class Pet(PetRenderer,QWidget):
         self.bindings.set(state,**changes)
         self.settings['bindings']=self.bindings.to_dict(); ok=self.save_settings()
         if state==self.controller.state and set(changes)&{'asset','playback','speed'}: self.controller.enter(state,time.monotonic(),self.controller.owner)
+        if state in ('peek','hover') and 'asset' in changes: self.edge_dock.refit()
         self.update_layout(); self.tick(); return ok
 
     def reset_binding(self,state):
         self.bindings.reset(state)
         self.settings['bindings']=self.bindings.to_dict(); ok=self.save_settings()
         if state==self.state: self.controller.enter(state,time.monotonic(),self.controller.owner)
+        if state in ('peek','hover'): self.edge_dock.refit()
         self.update_layout(); self.tick(); return ok
 
     def on_client_exit(self):
@@ -377,11 +379,11 @@ class Pet(PetRenderer,QWidget):
             self.last_serial=self.controller.serial; self.state=self.controller.state; self.anim_start=self.controller.started
             if self.controller.owner=='live': self.override=None; self.preview_id=None; self.override_text=''
             else: self.override=self.state
-        # A rest reminder keeps the cup of milk tea in hand; tucked against an edge, the resting pose is the
-        # one shown when the pointer is over the pet, flipped on the left edge.
+        # A rest reminder keeps the cup of milk tea in hand; tucked against an edge, she shows the peek art (by default
+        # the art shown when the pointer is over the pet), flipped on the left edge.
         art=self.state
         if self.state=='idle' and self.rest_reminder.active: art='feed'
-        elif self.state=='idle' and self.edge_dock.showing_peek_art(): art='hover'
+        elif self.state=='idle' and self.edge_dock.showing_peek_art(): art='peek'
         aid=self.preview_id or self.binding(art)['asset']
         self.mirror_art=not self.preview_id and self.edge_dock.mirrored(aid)
         self.switch_animation(aid)
@@ -575,7 +577,7 @@ class Pet(PetRenderer,QWidget):
         self.update_quota_cursor(event.position())
         if self.drag_offset is not None and event.buttons()&Qt.MouseButton.LeftButton:
             if (event.globalPosition().toPoint()-self.drag_origin).manhattanLength()>6:
-                if not self.dragged: self.edge_dock.undock(); self.react('drag')
+                if not self.dragged: self.edge_dock.undock(); self.react('drag',held=True)
                 self.dragged=True; self.move(event.globalPosition().toPoint()-self.drag_offset)
         elif not self.hovered and not self.hover_timer.isActive(): self.hover_timer.start(1000)
 
@@ -635,7 +637,7 @@ class Pet(PetRenderer,QWidget):
         if self.locked or self.lock_button.geometry().contains(self.mapFromGlobal(QCursor.pos())): return
         local=self.mapFromGlobal(QCursor.pos())/self.scale_factor
         if not self.quota_resize.active and self.drag_offset is None and not self.override and not self.hovered and self.underMouse() and self.pet_rect.contains(local):
-            self.hovered=True; self.react('hover')
+            self.hovered=True; self.react('hover',held=True)
 
     @property
     def locked(self): return self.options.get('interaction_locked',False)
@@ -673,9 +675,9 @@ class Pet(PetRenderer,QWidget):
     def contextMenuEvent(self,event):
         menu=self.context_menu(); menu.exec(event.globalPos()); menu.deleteLater()
 
-    def react(self,state,duration=None):
+    def react(self,state,duration=None,held=False):
         if self.locked: return
-        self.preview_id=None; self.override_text=''; self.controller.enter(state,time.monotonic(),'interaction',hard_limit=duration); self.tick()
+        self.preview_id=None; self.override_text=''; self.controller.enter(state,time.monotonic(),'interaction',hard_limit=duration,held=held); self.tick()
 
     def preview(self,aid):
         self.override='pet'; self.preview_id=aid; self.override_text=ASSETS[aid]['name'].removesuffix('.gif')+' · 原始表情预览'
