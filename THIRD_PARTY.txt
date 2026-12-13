@@ -18,9 +18,9 @@ ZCOOL KuaiLe: SIL Open Font License 1.1. See fonts/ZCOOLKuaiLe-OFL.txt
 Source: https://github.com/google/fonts/tree/main/ofl/zcoolkuaile
 Fonts are unmodified; source URLs and SHA-256 hashes are in fonts/sources.json.
 
-Voice commands (设置 → 语音与对话, off by default):
-pinyin-pro 3.29.5: MIT license, (c) zh-lx. resources/voice-listener/vendor/pinyin-pro/LICENSE. https://github.com/zh-lx/pinyin-pro
-mic-capture.exe: built from tools/mic-capture/MicCapture.cs (this project) with the .NET Framework compiler.
+Voice commands (设置 → 拓展功能 → 语音指令; a separate package, downloaded only when installed, off by default):
+pinyin-pro 3.29.5: MIT license, (c) zh-lx. extensions/voice/listener/vendor/pinyin-pro/LICENSE. https://github.com/zh-lx/pinyin-pro
+mic-capture.exe: built from extensions/voice/tools/mic-capture/MicCapture.cs (this project) with the .NET Framework compiler.
 Not bundled, used when present: sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx) and Node.js, both shipped inside
 DeepSeek Harness. Downloaded only when the user clicks 「下载识别模型」: SenseVoice small (FunAudioLLM, https://github.com/FunAudioLLM/SenseVoice)
 as converted by k2-fsa (csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17) and Silero VAD (MIT, https://github.com/snakers4/silero-vad),

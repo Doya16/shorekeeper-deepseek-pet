@@ -23,7 +23,7 @@ function syllables(text) {
 }
 
 const DEFAULTS = {
-  wakeWords: ['守岸人', '爱米斯', '艾米斯', '爱密斯', '爱弥思', '艾迷斯', '爱迷斯', '艾弥斯', '埃米斯', '艾密斯', '小爱', '小艾', '晓爱'],
+  wakeWords: ['守岸人', '手岸人', '首岸人', '守安人', '守按人', '受岸人', '守岸'],
   requireWakeWord: true,
   vadThreshold: 0.5,
   minSilenceSeconds: 0.25,

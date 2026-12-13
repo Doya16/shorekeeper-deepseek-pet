@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "The listener test stand-ins run as plain Node (CommonJS), wherever the package is unpacked.",
+  "type": "commonjs"
+}

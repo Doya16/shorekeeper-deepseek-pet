@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "The voice-command listener runs as plain Node (CommonJS), wherever the package is unpacked.",
+  "type": "commonjs"
+}
