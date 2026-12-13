@@ -2,7 +2,6 @@
 pet's own business (pet.on_voice_command / pet.on_voice_heard), so this package only reports what was heard."""
 import shutil
 from pet_host.ext_host import ExtensionBase
-from pet_host.bridge import discover_deepseek
 from . import voice_commands
 
 
@@ -13,7 +12,7 @@ class Extension(ExtensionBase):
     def __init__(self,host):
         super().__init__(host); pet=self.pet
         self.voice_heard=dict(text='',match='',label='')
-        self.voice_listener=voice_commands.VoiceListener(self,find_runner=lambda:discover_deepseek(pet.options['deepseek_executable']))
+        self.voice_listener=voice_commands.VoiceListener(self,find_runner=lambda:voice_commands.find_harness(pet.options.get('deepseek_executable','')))
         self.voice_listener.command.connect(pet.on_voice_command); self.voice_listener.heard.connect(self.on_heard)
         self.model_download=voice_commands.ModelDownload(self)
         self.model_download.finished.connect(self.download_finished)

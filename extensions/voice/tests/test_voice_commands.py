@@ -159,8 +159,7 @@ class ListenerTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda:len(commands)>=1));l.stop()
 
     def test_through_deepseek_harness_itself(self):
-        from shorekeeper_pet.bridge import discover_deepseek
-        harness=discover_deepseek('')
+        harness=vc.find_harness()
         if not harness:self.skipTest('DeepSeek Harness is not installed')
         l=self.listener();l.find_runner=lambda:harness;commands=[];l.command.connect(commands.append)
         l.start(vc.listener_config(vc.options({}),{}))
@@ -178,8 +177,7 @@ class RealRecognizerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app=QApplication.instance() or QApplication([]);cls.app.setQuitOnLastWindowClosed(False)
-        from shorekeeper_pet.bridge import discover_deepseek
-        cls.harness=discover_deepseek('');cls.model=vc.model_dir()
+        cls.harness=vc.find_harness();cls.model=vc.model_dir()
         if not cls.harness or not cls.model:raise unittest.SkipTest('needs DeepSeek Harness and the downloaded model')
 
     def setUp(self):

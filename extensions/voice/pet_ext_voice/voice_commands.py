@@ -114,6 +114,14 @@ def match_typed(text,opts):
     return best[1] if best else None
 
 
+def find_harness(executable=''):
+    """DeepSeek Harness's own executable, which runs the listener as plain Node. The full packages take a path the
+    user may have chosen in the settings; the market edition finds Harness by itself (it runs under it)."""
+    import inspect
+    from pet_host.bridge import discover_deepseek
+    return discover_deepseek(executable) if inspect.signature(discover_deepseek).parameters else discover_deepseek()
+
+
 def complete(folder,sizes=True):
     folder=pathlib.Path(folder)
     for name,_,size,_ in MODEL_FILES:
