@@ -6,6 +6,9 @@ sys.path.insert(0,str(root))
 from shorekeeper_pet.paths import APP_NAME,PORTABLE_DIRNAME,VERSION
 args=[sys.executable,'-m','PyInstaller','--clean','--noconfirm','--onedir','--windowed','--name',APP_NAME,'--icon',str(root/'resources/icons/app.ico'),'--version-file',str(root/'tools/windows_version.txt'),'--paths',str(root),'--distpath',str(root/'dist'),'--workpath',str(root/'build'),'--specpath',str(root/'build')]
 for module in ('pandas','scipy','matplotlib','tkinter','PySide6.QtWebEngineCore','PySide6.QtQml'): args+=['--exclude-module',module]
+# 拓展功能 packages are downloaded later and can only use what the program carries: the 外部程序接口 needs Qt's
+# network and WebSocket modules (see also the standard modules imported in shorekeeper_pet/ext_host.py).
+for module in ('PySide6.QtNetwork','PySide6.QtWebSockets'): args+=['--hidden-import',module]
 args+=[str(root/'tools/run_pet.py')]
 # Do not let unrelated developer tools supply DLLs with system-library names.
 # In particular, Poppler's ICU exports versioned symbols incompatible with Qt.

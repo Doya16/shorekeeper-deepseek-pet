@@ -1,6 +1,6 @@
 import math
 from PySide6.QtGui import QFont,QFontDatabase
-DEFAULTS=dict(turn_cost_style='float',turn_cost_show_cost=True,turn_cost_show_time=True,turn_cost_order='cost,time',celebrate_done=True,edge_dock=True,fullscreen_hide=False,daily_recap=True,turn_cost_font_family='ZCOOL KuaiLe',turn_cost_font_size=35,turn_cost_outline='thin',turn_cost_anchor='inside',rest_reminder=True,rest_interval_minutes=60,rest_snooze_minutes=30,dock_tuck_seconds=60,turn_cost_cost_bold=False,turn_cost_cost_italic=False,turn_cost_cost_color='#e4572e',turn_cost_time_bold=False,turn_cost_time_italic=False,turn_cost_time_color='#2f6db5',turn_cost_offset_x=0,turn_cost_offset_y=0,check_updates_periodic=True,update_interval_hours=6,update_snoozed_date='',show_quota=True,exit_with_deepseek=True,update_source='auto',tray_icon_style='badged',locked_hover_transparency=70,lock_button_size=100,lock_button_transparency=35,audio_muted=False,interaction_locked=False,check_updates_on_start=True,ignored_update_version='',font_family='LXGW WenKai',bubble_font_family='ZCOOL KuaiLe',bubble_font_size=19,quota_font_size=17,ui_font_size=17,bubble_width=390,bubble_width_ratio=1.0,quota_scale=1.0,pet_size=230,volume=75,audio_enabled=False,audio_cooldown=12,audio_directory='audio',deepseek_home='',deepseek_executable='',launch_with_deepseek=False)
+DEFAULTS=dict(turn_cost_style='float',turn_cost_show_cost=True,turn_cost_show_time=True,turn_cost_order='cost,time',celebrate_done=True,edge_dock=True,fullscreen_hide=False,daily_recap=True,turn_cost_font_family='ZCOOL KuaiLe',turn_cost_font_size=35,turn_cost_outline='thin',turn_cost_anchor='inside',rest_reminder=True,rest_interval_minutes=60,rest_snooze_minutes=30,dock_tuck_seconds=60,turn_cost_cost_bold=False,turn_cost_cost_italic=False,turn_cost_cost_color='#e4572e',turn_cost_time_bold=False,turn_cost_time_italic=False,turn_cost_time_color='#2f6db5',turn_cost_offset_x=0,turn_cost_offset_y=0,check_updates_periodic=True,update_interval_hours=6,update_snoozed_date='',show_quota=True,exit_with_deepseek=True,update_source='auto',tray_icon_style='badged',locked_hover_transparency=70,lock_button_size=100,lock_button_transparency=35,audio_muted=False,interaction_locked=False,check_updates_on_start=True,ignored_update_version='',font_family='LXGW WenKai',bubble_font_family='ZCOOL KuaiLe',bubble_font_size=19,quota_font_size=17,ui_font_size=17,bubble_width=390,bubble_width_ratio=1.0,quota_scale=1.0,pet_size=230,volume=75,audio_enabled=False,audio_cooldown=12,audio_directory='audio',deepseek_home='',deepseek_executable='',launch_with_deepseek=False,peak_badge=True,peak_badge_style='dot',peak_badge_x=16,peak_badge_y=86,peak_badge_size=12,peak_badge_peak_color='#ff3b30',peak_badge_valley_color='#22c55e')
 
 def load_fonts(root):
     families=[]
@@ -10,10 +10,13 @@ def load_fonts(root):
         if font_id>=0: families.extend(QFontDatabase.applicationFontFamilies(font_id))
     return list(dict.fromkeys(families))
 
+def is_colour(value):
+    return isinstance(value,str) and len(value)==7 and value[0]=='#' and all(c in '0123456789abcdefABCDEF' for c in value[1:])
+
 def appearance(settings):
     result=dict(DEFAULTS); item=settings.get('appearance',{})
     if isinstance(item,dict): result.update({k:v for k,v in item.items() if k in DEFAULTS})
-    for key,low,high in [('dock_tuck_seconds',10,600),('rest_interval_minutes',15,240),('rest_snooze_minutes',1,240),('turn_cost_font_size',14,72),('turn_cost_offset_x',-400,400),('turn_cost_offset_y',-400,400),('update_interval_hours',1,168),('locked_hover_transparency',0,95),('lock_button_size',50,200),('lock_button_transparency',0,90),('bubble_font_size',12,40),('quota_font_size',12,32),('ui_font_size',13,28),('bubble_width',300,650),('bubble_width_ratio',.75,4),('quota_scale',.5,2.5),('pet_size',140,420),('volume',0,100),('audio_cooldown',0,300)]:
+    for key,low,high in [('dock_tuck_seconds',10,600),('rest_interval_minutes',15,240),('rest_snooze_minutes',1,240),('turn_cost_font_size',14,72),('turn_cost_offset_x',-400,400),('turn_cost_offset_y',-400,400),('update_interval_hours',1,168),('locked_hover_transparency',0,95),('lock_button_size',50,200),('lock_button_transparency',0,90),('bubble_font_size',12,40),('quota_font_size',12,32),('ui_font_size',13,28),('bubble_width',300,650),('bubble_width_ratio',.75,4),('quota_scale',.5,2.5),('pet_size',140,420),('volume',0,100),('audio_cooldown',0,300),('peak_badge_x',0,100),('peak_badge_y',0,100),('peak_badge_size',6,48)]:
         value=result[key]; result[key]=max(low,min(high,value)) if isinstance(value,(float,int)) and math.isfinite(value) else DEFAULTS[key]
     for key in ('font_family','bubble_font_family','turn_cost_font_family','audio_directory','deepseek_home','deepseek_executable'):
         if not isinstance(result[key],str): result[key]=DEFAULTS[key]
@@ -31,8 +34,7 @@ def appearance(settings):
     result['rest_snooze_minutes']=round(result['rest_snooze_minutes'])
     for kind in ('cost','time'):
         for key in (f'turn_cost_{kind}_bold',f'turn_cost_{kind}_italic'):result[key]=result[key] is True
-        colour=result[f'turn_cost_{kind}_color']
-        if not (isinstance(colour,str) and len(colour)==7 and colour[0]=='#' and all(c in '0123456789abcdefABCDEF' for c in colour[1:])):result[f'turn_cost_{kind}_color']=DEFAULTS[f'turn_cost_{kind}_color']
+        if not is_colour(result[f'turn_cost_{kind}_color']):result[f'turn_cost_{kind}_color']=DEFAULTS[f'turn_cost_{kind}_color']
     if result['turn_cost_order'] not in ('cost,time','time,cost'):result['turn_cost_order']=DEFAULTS['turn_cost_order']
     for key in ('turn_cost_show_cost','turn_cost_show_time','celebrate_done','edge_dock','daily_recap'):result[key]=result[key] is not False
     result['fullscreen_hide']=result['fullscreen_hide'] is True
@@ -40,6 +42,11 @@ def appearance(settings):
     if result['tray_icon_style'] not in ('clean','badged'):result['tray_icon_style']='badged'
     result['exit_with_deepseek']=result['exit_with_deepseek'] is not False
     if result['update_source'] not in ('auto','github','mirror'):result['update_source']='auto'
+    result['peak_badge']=result['peak_badge'] is not False
+    if result['peak_badge_style'] not in ('dot','text'):result['peak_badge_style']=DEFAULTS['peak_badge_style']
+    for key in ('peak_badge_x','peak_badge_y','peak_badge_size'):result[key]=round(result[key])
+    for key in ('peak_badge_peak_color','peak_badge_valley_color'):
+        if not is_colour(result[key]):result[key]=DEFAULTS[key]
     return result
 
 def font(family,size,bold=False):

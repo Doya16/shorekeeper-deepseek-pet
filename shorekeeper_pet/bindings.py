@@ -7,16 +7,17 @@ MANUAL={'pet','feed','hover','drag','drop','doubleclick'}
 # other way (a chained next state, a live state, a command), they end on their own after a short while instead.
 GESTURES={'drag','hover'}
 GESTURE_SECONDS=4.0
-# Art that is not a state of its own and by default shows another state's art, including the user's choice for it.
-# 'peek' is the pose tucked against a screen edge (edge_dock.py).
-ART_FALLBACK={'peek':'hover'}
+# Poses that are not states of their own: by default each takes everything from another state (art, voice, bubble),
+# including the user's choices for it, until something is chosen for the pose itself.
+# 'peek' is the pose tucked against a screen edge (edge_dock.py): she shows it, and may say its line, when she tucks.
+FALLBACK={'peek':'hover'}
 NUMBERS={'speed':(.1,4),'hold_seconds':(0,600),'loop_seconds':(0,3600),'bubble_seconds':(0,600),'font_size':(0,40),'audio_delay':(0,60),'audio_chance':(0,100),'audio_min_interval':(0,3600)}
 
 class BindingMap:
     def __init__(self,defaults,assets,once_states,saved=None,baseline=None):
         self.defaults=defaults; self.assets=set(assets); self.once_states=set(once_states)
         self.states=set().union(*(set(p) for p in defaults.values())); self.overrides={}
-        self.states|={art for art,source in ART_FALLBACK.items() if source in self.states}
+        self.states|={pose for pose,source in FALLBACK.items() if source in self.states}
         self.baseline={state:self.clean(value) for state,value in (baseline or {}).items() if state in self.states and isinstance(value,dict)}
         if isinstance(saved,dict):
             for state,item in saved.items():
@@ -43,10 +44,11 @@ class BindingMap:
     def default_asset(self,pack,state):
         preset=self.defaults[pack]
         if state in preset: return preset[state]
-        if state in ART_FALLBACK: return self.resolve(pack,ART_FALLBACK[state])['asset']
+        if state in FALLBACK: return self.resolve(pack,FALLBACK[state])['asset']
         return preset['idle']
 
     def resolve(self,pack,state):
+        if state in FALLBACK: return self.resolve_pose(pack,state)
         preset=self.defaults[pack]; item=self.overrides.get(state,{}); fallback=self.default_asset(pack,state)
         result=dict(asset=fallback,playback='once' if state in self.once_states else 'pingpong',speed=1.0,hold_seconds=2.0,loop_seconds=5.0 if state in MANUAL-{'drag','hover'} else 0.0,next_state='auto',interruptible=state not in MANUAL|{'done','error'},bubble_mode='auto',bubble_text='',bubble_seconds=10.0,font_family='',font_size=0.0,audio_file='',audio_enabled=True,audio_delay=0.0)
         result.update(audio_avoid_repeat=True,audio_subtitles=True,audio_policy='turn' if state=='thinking' else ('session' if state=='idle' else 'entry'),audio_chance=20.0,audio_min_interval=300.0)
@@ -55,6 +57,18 @@ class BindingMap:
         voice=item if 'audio_clips' in item or 'audio_file' in item else base
         result['audio_clips']=clips_for(voice); result['custom']=bool(item)
         if result['asset'] not in self.assets: result['asset']=base.get('asset',fallback)
+        if result['asset'] not in self.assets: result['asset']=fallback
+        return result
+
+    def resolve_pose(self,pack,state):
+        """A pose: its source state's binding, with whatever was chosen for the pose itself on top. Its voice is the
+        source's lines until lines are chosen for the pose."""
+        result=dict(self.resolve(pack,FALLBACK[state])); fallback=result['asset']
+        item=self.overrides.get(state,{}); base=self.baseline.get(state,{})
+        result.update(base); result.update(item)
+        voice=item if 'audio_clips' in item or 'audio_file' in item else (base if 'audio_clips' in base or 'audio_file' in base else None)
+        if voice is not None: result['audio_clips']=clips_for(voice)
+        result['custom']=bool(item)
         if result['asset'] not in self.assets: result['asset']=fallback
         return result
 
@@ -74,13 +88,15 @@ class PlaybackController:
     """One entry per real event; finished one-shots do not retrigger on polling."""
     def __init__(self,resolve,duration,now=0):
         self.resolve=resolve; self.duration=duration; self.state='idle'; self.started=now; self.serial=0
-        self.live_state='idle'; self.live_key=None; self.consumed_key=None; self.owner='live'; self.hard_deadline=None; self.held=False
-    def enter(self,state,now,owner='interaction',hard_limit=None,held=False):
-        """held: a drag or hover kept up by the mouse, which ends it; any other entry of them ends by itself."""
-        self.state=state; self.started=now; self.owner=owner; self.serial+=1; self.held=held
+        self.live_state='idle'; self.live_key=None; self.consumed_key=None; self.owner='live'; self.hard_deadline=None; self.held=False; self.bounded=False
+    def enter(self,state,now,owner='interaction',hard_limit=None,held=False,bounded=False):
+        """held: a drag or hover kept up by the mouse, which ends it; any other entry of them ends by itself.
+        bounded: a command (voice or typed) whose endless loop should also end by itself after a short while."""
+        self.state=state; self.started=now; self.owner=owner; self.serial+=1; self.held=held; self.bounded=bounded
         self.hard_deadline=now+hard_limit if hard_limit is not None else None
     def loose_gesture(self):
-        return self.state in GESTURES and not self.held and self.owner!='preview'
+        """Nothing like a mouse release or a new task event is coming to end this entry: it ends by itself."""
+        return self.owner!='preview' and (self.bounded or (self.state in GESTURES and not self.held))
     def deadline(self,binding):
         duration,ping=self.duration(binding['asset']); deadline=playback_seconds(binding,duration,ping)
         # Nothing but the mouse would end a loose drag or hover: give it a bounded run, at least one full cycle.

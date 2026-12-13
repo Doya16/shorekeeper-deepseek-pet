@@ -117,7 +117,10 @@ class EdgeDock:
 
     def busy(self):
         p=self.pet;reminder=getattr(p,'rest_reminder',None)
-        return (p.underMouse() or p.drag_offset is not None or p.notification is not None or p.voice.busy
+        chat=getattr(p,'chat_input',None)
+        # Her own peek line, said as she tucks away, does not bring her back out.
+        talking=p.voice.busy and p.voice.line_state()!='peek'
+        return (p.underMouse() or p.drag_offset is not None or p.notification is not None or talking or bool(chat and chat.shown)
                 or bool(p.cost_text) or bool(reminder and reminder.active))
 
     def away(self):
@@ -142,7 +145,8 @@ class EdgeDock:
         if self.tucked:return
         now=self.clock()
         if self.quiet_since is None:self.quiet_since=now
-        elif now-self.quiet_since>=self.pet.options['dock_tuck_seconds']:self.place(True)
+        elif now-self.quiet_since>=self.pet.options['dock_tuck_seconds']:
+            self.place(True);self.pet.on_tucked()
 
     def reveal(self):
         """Something to show (a task, a completion, a bubble): out now, and the quiet delay starts over afterwards."""

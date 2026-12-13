@@ -13,7 +13,7 @@ FPS_MS=40
 SCALE=.5            # preview pixels per real pixel, except where a screen is drawn to scale
 INK=QColor('#3d5573');MUTED=QColor('#6f819b');DESK=QColor('#dfe8f3');BAR=QColor('#c9d6e6')
 BUBBLE_FILL=QColor('#f9fcff');BUBBLE_EDGE=QColor('#6592c9');QUOTA_FILL=QColor('#edf5ff');QUOTA_EDGE=QColor('#6592c9')
-LOOPS={'size':4000,'fonts':4000,'bubble':4000,'finish':7000,'desk':14000,'lock':6000,'rest':4000,'sound':4000}
+LOOPS={'size':4000,'fonts':4000,'bubble':4000,'finish':7000,'desk':14000,'lock':6000,'rest':4000,'sound':4000,'peak':5000}
 CONFETTI=[(math.radians(random.Random(i).uniform(-150,-30)),random.Random(i+99).uniform(130,260),('#e4572e','#f2a541','#3fa37a','#3a78c2','#d4537e','#8c6bd6')[i%6]) for i in range(28)]
 
 
@@ -105,6 +105,18 @@ class CardPreview(QWidget):
         side=self.pet.pet_rect.height()*self.pet.scale_factor*f;box=QRectF(screen.right()-12-side,screen.bottom()-14-side-(10 if self.pet.options['show_quota'] else 0),side,side)
         self.draw_art(p,box,'idle',ms);self.quota(p,box.center().x(),box.bottom()+1,scale=f/SCALE*self.pet.scale_factor)
         self.caption(p,f'按当前屏幕比例 · {round(self.pet.requested_scale*100)}%')
+
+    def draw_peak(self,p,ms):
+        # Her idle art with the mark where the settings put it: peak for the first half of the loop, off-peak after.
+        from .peak_badge import paint_mark,extent,BASE_PET
+        self.desk(p);o=self.pet.options;box=self.pet_box(128,bottom=self.height()-30);self.draw_art(p,box,'idle',ms)
+        peak=ms<LOOPS['peak']/2
+        if o['peak_badge']:
+            side=extent(o['peak_badge_size']*box.width()/BASE_PET,o['peak_badge_style'])
+            centre=QPointF(box.left()+box.width()*o['peak_badge_x']/100,box.top()+box.height()*o['peak_badge_y']/100)
+            paint_mark(p,centre,side,o['peak_badge_peak_color'] if peak else o['peak_badge_valley_color'],o['peak_badge_style'],peak,o.get('font_family'))
+            self.caption(p,'高峰时段' if peak else '空闲时段（价格减半）')
+        else:self.caption(p,'峰谷时刻已关闭')
 
     def draw_fonts(self,p,ms):
         self.desk(p);o=self.pet.options;box=self.pet_box(104,bottom=self.height()-44,center=70)

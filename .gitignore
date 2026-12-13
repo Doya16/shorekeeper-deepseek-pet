@@ -23,3 +23,7 @@ connection-check.json
 /assets/custom/*
 
 update-check.json
+
+# Installed 拓展功能 packages (ext_store.py) when the pet runs from the source tree
+/extension-packages/
+!/extensions/voice/listener/vendor/pinyin-pro/dist/

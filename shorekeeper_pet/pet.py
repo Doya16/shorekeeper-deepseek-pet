@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer, QRectF, QPoint, QSize, Signal, QObject, Q
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QFont, QImage, QPixmap, QIcon, QAction, QCursor
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QCheckBox, QGroupBox, QListWidget, QAbstractItemView,QScrollArea
 from .bridge import Monitor, RateClient, ROOT
-from .bindings import BindingMap,PlaybackController,MANUAL,playback_seconds
+from .bindings import BindingMap,PlaybackController,MANUAL,FALLBACK,playback_seconds
 from .studio import BindingEditor
 from .preferences import Preferences
 from .appearance import appearance,load_fonts,stylesheet,font
@@ -24,8 +24,12 @@ from .presets import load_defaults,default_bindings
 from .update_ui import UpdateController
 from .lock_button import LockButton
 from .pointer_mode import PointerMode
+from . import extensions
+from .ext_host import ExtensionHost
 
 SETTINGS=ROOT/'settings.json'
+# What the 拓展功能 packages need from the frozen program (checked by --verify-package).
+EXTENSION_MODULES=('PySide6.QtNetwork','PySide6.QtWebSockets','hmac','secrets','uuid','unicodedata','ctypes.wintypes','urllib.request','zipfile')
 STATES={
  'idle':('陪着你','我在这里，慢慢来就好。'),
  'thinking':('整理中','正在整理接下来的步骤，陪我等一小会儿。'),
@@ -137,7 +141,12 @@ class Pet(PetRenderer,QWidget):
         self.client_lifetime=ClientLifetime()
         self.worker.client_exited.connect(self.on_client_exit)
         self.voice=VoicePlayer(ROOT,self); self.preview_audio_clip=None
-        self.bubble_window=SpeechBubble(self); self.voice.changed.connect(self.on_voice_changed)
+        # What she says outside her own lines (a reply, a request's text): said_text until said_until.
+        self.said_text=''; self.said_until=0; self.silent_serial=-1; self.chat_input=None; self.doc_viewer=None
+        # 拓展功能: separately downloaded packages (ext_host.py, ext_store.py). None is installed until the user installs
+        # it in 设置 → 拓展功能, and an installed one does nothing until it is switched on.
+        self.extensions=ExtensionHost(self)
+        self.bubble_window=SpeechBubble(self); self.voice.changed.connect(self.on_voice_changed); self.voice.finished.connect(lambda how:self.extensions.emit('voice_finished',how))
         from .cost_float import CostFloat
         self.cost_float=CostFloat(self)
         from .celebrate import Confetti
@@ -157,6 +166,8 @@ class Pet(PetRenderer,QWidget):
         self.hover_timer=QTimer(self); self.hover_timer.setSingleShot(True); self.hover_timer.timeout.connect(self.hover_react)
         self.quota_press=None; self.quota_click_cancelled=False
         self.lock_button=LockButton(self)
+        from .peak_badge import PeakBadge
+        self.peak_badge=PeakBadge(self)
         self.pointer_mode=PointerMode(self)
         icon_im=self.animation.frames[0].scaled(64,64,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
         from .app_icons import application_icon
@@ -180,6 +191,7 @@ class Pet(PetRenderer,QWidget):
             threading.Thread(target=self.watch_status,daemon=True).start()
             threading.Thread(target=self.watch_quota,daemon=True).start()
             self.updates.schedule()
+            QTimer.singleShot(1500,self.start_extensions)
 
     def get_animation(self, aid):
         if aid not in self.cache:
@@ -206,14 +218,12 @@ class Pet(PetRenderer,QWidget):
 
     def voice_bubble(self):
         v=self.voice
-        return bool(v.busy and v.selected_clip and v.selected_state in STATES and self.binding(v.selected_state)['bubble_mode']=='audio' and clip_bubble_text(v.selected_clip))
+        return bool(v.busy and v.selected_clip and (v.selected_state in STATES or v.selected_state in FALLBACK) and self.binding(v.selected_state)['bubble_mode']=='audio' and clip_bubble_text(v.selected_clip))
 
     def bubble_state(self):
         if hasattr(self,'bubble_window') and self.bubble_window.edge_resize.active: return self.bubble_window.edge_resize.state
         return self.voice.selected_state if self.voice_bubble() else self.state
     def bubble_binding(self): return self.binding(self.bubble_state())
-    def on_voice_changed(self):
-        if hasattr(self,'bubble_window'): self.update_layout(); self.update()
 
     def animation_duration(self,aid):
         asset=ASSETS[aid]; durations=asset['durations_ms']; return asset['duration_ms'],2*asset['duration_ms']-durations[0]-durations[-1]
@@ -298,6 +308,7 @@ class Pet(PetRenderer,QWidget):
     def on_status(self, status):
         changed=status.get('state')!=self.live_status.get('state') or status.get('thread_id')!=self.live_status.get('thread_id')
         self.live_status=status
+        if changed: self.extensions.emit('status_changed',status)
         for event in status.get('events',[]):
             identity=(event.get('state'),task_key(event) or (event.get('thread_id'),event.get('ended')))
             if self.daily.record(event):
@@ -306,6 +317,7 @@ class Pet(PetRenderer,QWidget):
                 if estimate: self.daily.add_cost(event.get('ended'),estimate['amount'])
             if event.get('state') in ('done','error','paused') and identity not in self.notification_seen:
                 self.notification_seen.add(identity); self.notifications.append(dict(event))
+                self.extensions.emit('task_finished',dict(event))
         # Polling may first observe reading/writing after the initial thinking
         # event. Offer the start notice once as soon as this turn is discovered.
         if not self.notification and not self.notifications and status.get('active') and not status.get('stale') and self.binding('thinking')['audio_policy']=='turn':
@@ -391,7 +403,7 @@ class Pet(PetRenderer,QWidget):
             binding=self.binding(self.state)
             if self.controller.owner=='preview' and self.preview_audio_clip is not None:
                 binding=dict(binding,audio_clips=[dict(self.preview_audio_clip,enabled=True)])
-            if not self.fullscreen_guard.hidden: self.voice.trigger(self.state,binding,self.options,preview=self.controller.owner=='preview',task=task_key(self.notification or self.live_status),notification=self.controller.owner=='notification'); self.update_layout()
+            if not self.fullscreen_guard.hidden and self.controller.serial!=self.silent_serial: self.voice.trigger(self.state,binding,self.options,preview=self.controller.owner=='preview',task=task_key(self.notification or self.live_status),notification=self.controller.owner=='notification'); self.update_layout()
         self.lock_button.refresh_visibility()
         self.pointer_mode.refresh()
         self.update_bubble()
@@ -458,6 +470,7 @@ class Pet(PetRenderer,QWidget):
 
     def slow_tick(self):
         self.fullscreen_guard.check();self.rest_reminder.check();self.edge_dock.update();self.slow_count+=1
+        if self.said_text and time.monotonic()>=self.said_until: self.said_text=''; self.update_layout(); self.update()
         if not self.offline and self.slow_count%60==15:self.show_due_recap()
 
     def show_due_recap(self):
@@ -527,6 +540,7 @@ class Pet(PetRenderer,QWidget):
         if hasattr(self,'bubble_window') and self.bubble_window.edge_resize.active: return self.bubble_window.edge_resize.text
         if self.presentation_previews: return '这是气泡宽度预览。\n拖动左右边缘试试看，长台词会自动换行。'
         if self.cost_text: return self.cost_text
+        if self.said_text and time.monotonic()<self.said_until: return self.said_text
         b=self.binding(self.state)
         if self.voice_bubble():
             paired=clip_bubble_text(self.voice.selected_clip)
@@ -535,7 +549,7 @@ class Pet(PetRenderer,QWidget):
         if self.preview_id and self.override_text: return self.override_text
         if b['bubble_mode']=='custom':
             return self.format_bubble(b['bubble_text'])
-        if self.override: return STATES[self.state][1]
+        if self.override: return STATES[FALLBACK.get(self.state,self.state)][1]
         if self.live_status.get('stale'): return STATES['unknown'][1]
         note=self.live_status.get('message','')
         if self.show_notes and note and self.state in ('reading','writing','working','thinking','waiting'):
@@ -648,15 +662,18 @@ class Pet(PetRenderer,QWidget):
         else:
             for label,state in [('摸摸头','pet'),('递一杯奶茶','feed')]:
                 action=menu.addAction(label,lambda checked=False,state=state:self.react(state)); action.setEnabled(not self.locked)
+            # 拓展功能 add their own entries (打字输入框: 和守岸人说句话…), only while installed and switched on.
+            self.extensions.emit('menu',menu)
         menu.addAction('设置…',self.open_preferences)
         fullscreen_action=menu.addAction(self.fullscreen_label(),lambda:self.set_option('fullscreen_hide',not self.options['fullscreen_hide']))
+        peak_action=menu.addAction(self.peak_badge_label(),lambda:self.set_option('peak_badge',not self.options['peak_badge']))
         menu.addAction('今日小结',self.show_today_recap)
         for label,key in [('安静陪伴（静音）','audio_muted')]:
             action=menu.addAction(label); action.setCheckable(True); action.setChecked(self.options[key])
             action.triggered.connect(lambda checked,key=key:self.set_option(key,checked))
         def refresh():
             balance_action.setText('隐藏余额框' if self.options['show_quota'] else '显示余额框')
-            fullscreen_action.setText(self.fullscreen_label())
+            fullscreen_action.setText(self.fullscreen_label()); peak_action.setText(self.peak_badge_label())
             for action in menu.actions():
                 if action.text()=='安静陪伴（静音）': action.setChecked(self.options['audio_muted'])
                 elif action.text() in ('摸摸头','递一杯奶茶'): action.setEnabled(not self.locked)
@@ -669,6 +686,15 @@ class Pet(PetRenderer,QWidget):
         if not tray: menu.addAction('暂时收起（托盘恢复）',self.hide)
         menu.addAction('关闭守岸人',self.shutdown); return menu
 
+    def on_tucked(self):
+        """She has just tucked herself against the edge: the peek line (贴边探头 in the studio; by default the
+        mouse-hover line, with its frequency and cooldown)."""
+        if self.fullscreen_guard.hidden or self.controller.owner=='preview': return
+        self.voice.trigger('peek',self.binding('peek'),self.options); self.update_layout()
+
+    def peak_badge_label(self):
+        return '点击关闭峰谷时刻' if self.options['peak_badge'] else '点击显示峰谷时刻'
+
     def fullscreen_label(self):
         return '点击关闭全屏时隐藏' if self.options['fullscreen_hide'] else '点击开启全屏时隐藏'
 
@@ -678,6 +704,72 @@ class Pet(PetRenderer,QWidget):
     def react(self,state,duration=None,held=False):
         if self.locked: return
         self.preview_id=None; self.override_text=''; self.controller.enter(state,time.monotonic(),'interaction',hard_limit=duration,held=held); self.tick()
+
+    def command_react(self,state,silent=False):
+        """A spoken or typed command: her own reaction for that interaction, also while locked (no click is involved).
+        Endless loops end by themselves (bounded); her line, once started, is still said in full.
+        silent: only the expression, because what she says comes with it (a request from interface/requests)."""
+        if state not in STATES: return
+        if self.voice.line_state()==state and self.voice.speaking(self.controller.serial): return
+        self.preview_id=None; self.override_text=''; self.said_text=''
+        self.controller.enter(state,time.monotonic(),'interaction',bounded=True)
+        self.silent_serial=self.controller.serial if silent else -1
+        self.edge_dock.reveal(); self.tick()
+
+    def say(self,text,seconds=6.0):
+        """A short reply in her bubble, e.g. for a typed line she does not know yet."""
+        self.said_text=text; self.said_until=time.monotonic()+seconds; self.edge_dock.reveal(); self.update_layout(); self.update()
+
+    def state_labels(self): return {s:STATES[s][0] for s in STATES}
+
+    def start_extensions(self):
+        """Load the installed 拓展功能 packages and start the ones switched on."""
+        self.extensions.start(extensions.IDS)
+
+    # What the user says to her, by voice or typed, goes to the 拓展功能 that are on: 语音指令 matches its command table,
+    # 对话模型 answers what no command handled, 外部程序接口 logs every message and passes it to connected programs.
+    def on_voice_command(self,command):
+        self.extensions.ask('record_message','voice',command.get('body') or command['text'],command['state'])
+        self.command_react(command['state'])
+
+    def on_voice_heard(self,heard):
+        # Her name and then something that is not a command: answered by 对话模型 when it is on, and written down for
+        # the user's own program when the interface is on.
+        if heard.get('match')!='no-command' or not heard.get('body'): return
+        model=self.extensions.active('chat_model')
+        record=self.extensions.ask('record_message','voice',heard['body'],'','chat_model' if model else '')
+        if model: model.ask_model(heard['body'],'voice',record['id'] if record else '')
+
+    def on_typed(self,text):
+        """A message from the typing bar. 语音指令 on: matched against the command table. 对话模型 on: a message no command
+        handled is answered by the model. 外部程序接口 on: written to messages.jsonl and sent to connected programs; when the
+        model does not answer it, it waits for the external program's reply (the send cooldown)."""
+        host=self.extensions; voice=host.active('voice')
+        # The command table belongs to 语音指令: with only the 外部程序接口 on, a message is only written down.
+        state=voice.answer_match_typed(text) if voice else None
+        model=None if state else host.active('chat_model'); interface=host.active('interface'); forwarded=''
+        record=host.ask('record_message','typed',text,state or '','chat_model' if model else '')
+        # Only a program connected over WebSocket receives the message and can answer it.
+        if record and not state and not model and host.ask('listeners'): forwarded=record['id']
+        if state: self.command_react(state)
+        elif model: forwarded=model.ask_model(text,'typed',record['id'] if record else '')
+        elif forwarded:
+            mode,timeout=host.ask('cooldown') or ('off',10)
+            self.say('……',timeout if mode=='reply' else 10)  # the reply comes as a say request
+        elif interface: self.say('消息已记录，但现在没有程序连接外部程序接口，\n所以没有人回复。')
+        elif not voice: self.say('打的字要交给「语音指令」「对话模型」或「外部程序接口」处理，\n请先在「设置 → 拓展功能」里启用其中一项。')
+        else: self.say('这句我还不会呢……\n可以在「设置 → 拓展功能 → 语音指令」里教我。')
+        host.emit('after_send',forwarded)
+
+    def show_doc(self,name):
+        """Open a document from docs/ (e.g. 'extensions/README.md'), or a package's own document by its full path."""
+        from .doc_viewer import DocViewer
+        if self.doc_viewer is None: self.doc_viewer=DocViewer(self)
+        self.doc_viewer.show_doc(name)
+
+    def on_voice_changed(self):
+        self.extensions.emit('voice_changed')  # a request's subtitle goes with its audio
+        if hasattr(self,'bubble_window'): self.update_layout(); self.update()
 
     def preview(self,aid):
         self.override='pet'; self.preview_id=aid; self.override_text=ASSETS[aid]['name'].removesuffix('.gif')+' · 原始表情预览'
@@ -774,6 +866,7 @@ class Pet(PetRenderer,QWidget):
         self.font_families=load_fonts(ROOT); self.monitor.selected=data.get('thread','auto'); self.cache.clear(); self.animation=self.get_animation(self.binding(self.state)['asset']); self.animation_id=self.binding(self.state)['asset']
         self.set_top(bool(data.get('on_top',True))); self.save_settings(); self.clear_override(); self.apply_style(); self.apply_icon(); self.update_layout(); self.refresh_quota()
         if self.binding_editor: self.binding_editor.populate_gallery(); self.binding_editor.load_selection()
+        if not self.offline: self.extensions.emit('settings_reloaded')
 
     def set_pack(self,pack):
         self.pack=pack; self.settings['pack']=pack; self.save_settings(); self.clear_override()
@@ -796,12 +889,15 @@ class Pet(PetRenderer,QWidget):
         if hasattr(self,'bubble_window'):
             self.update_bubble()
             if getattr(self,'position_ready',False) and self.screen_area()!=getattr(self,'layout_area',None): QTimer.singleShot(0,self.update_layout)
+        if hasattr(self,'extensions'): self.extensions.emit('moved')  # the typing bar moves with her
         super().moveEvent(event)
     def showEvent(self,event):
         self.update_bubble(); super().showEvent(event)
     def hideEvent(self,event):
         self.quota_resize.finish()
-        self.bubble_window.hide(); super().hideEvent(event)
+        self.bubble_window.hide()
+        if hasattr(self,'extensions'): self.extensions.emit('hidden')
+        super().hideEvent(event)
 
     def screen_area(self):
         dock=getattr(self,'edge_dock',None)
@@ -836,6 +932,7 @@ class Pet(PetRenderer,QWidget):
     def shutdown(self):
         self.updates.close()
         self.stop_event.set(); self.refresh_event.set(); self.timer.stop(); self.tray.hide()
+        self.extensions.shutdown()
         self.voice.stop(); self.save_settings()
         self.rate_client.close(); QApplication.instance().exit(0)
 
@@ -900,6 +997,7 @@ def main():
             code=0
             try:
                 pet.options['volume']=0
+                pet.start_extensions()  # installed 拓展功能 packages, if any (none in a fresh package)
                 pet.preview_binding('pet'); pet.open_bindings(); pet.open_preferences(); pet.open_size(); pet.write_health()
                 pet.voice.stop()
                 import tempfile
@@ -921,6 +1019,12 @@ def main():
                 desktop_detected=bool(deepseek_processes())
                 report=dict(ok=all(interaction_checks.values()) and unified_settings and safety_controls and len(pet.font_families)>=2 and decoder_ok and output_ok and bubble_bounds and audio_mode and resize_controls and frequency_controls and startup_control and update_controls,unified_settings=unified_settings,safety_controls=safety_controls,update_controls=update_controls,audio_decoder=decoder_ok,audio_output=output_ok,bubble_bounds=bubble_bounds,audio_subtitle_mode=audio_mode,resize_controls=resize_controls,voice_frequency_controls=frequency_controls,startup_control=startup_control,desktop_detected=desktop_detected,version=VERSION,fonts=pet.font_families,assets=len(ASSETS),bindings=len(pet.bindings.overrides),root=str(ROOT),frozen=bool(getattr(sys,'frozen',False)),scale=pet.requested_scale,size_control_percent=pet.preferences.size_control.percent.value())
                 report.update(interaction_checks)
+                # 拓展功能: the program carries what the downloadable packages use, and installed ones load and show their pages.
+                import importlib.util
+                carried=[m for m in EXTENSION_MODULES if importlib.util.find_spec(m) is None]
+                report.update(extension_modules_missing=carried,extensions_loaded=sorted(pet.extensions.loaded),extension_errors=dict(pet.extensions.errors),
+                              extension_pages=sorted(pet.preferences.extensions.settings_pages))
+                report['ok']=report['ok'] and not carried and not pet.extensions.errors and report['extension_pages']==report['extensions_loaded']
                 (ROOT/'package-check.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
             except Exception:
                 import traceback

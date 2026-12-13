@@ -1,0 +1,6 @@
+{
+  "id": "chat_model",
+  "name": "对话模型",
+  "version": "1.0.0",
+  "host_api": 1
+}

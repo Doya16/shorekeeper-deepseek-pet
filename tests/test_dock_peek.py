@@ -126,5 +126,72 @@ class PetTests(unittest.TestCase):
         p.on_status(dict(base,state='drag',turn_id='voice'));self.assertEqual(p.state,'drag')
         p.on_status(dict(base,state='thinking',turn_id='1'));self.assertEqual(p.state,'thinking')
 
+    def test_the_peek_pose_takes_the_hover_voice_until_it_has_its_own(self):
+        p=self.pet;hover=p.binding('hover');peek=p.binding('peek')
+        self.assertEqual(peek['audio_clips'],hover['audio_clips']);self.assertEqual(peek['audio_policy'],hover['audio_policy'])
+        self.assertFalse(peek['custom'])
+        mine=[dict(file='audio/mine.ogg',subtitle='我在这儿哦',title='',enabled=True)]
+        p.set_binding('peek',audio_clips=mine,audio_policy='occasional')
+        peek=p.binding('peek');self.assertEqual([c['file'] for c in peek['audio_clips']],['audio/mine.ogg'])
+        self.assertEqual(peek['audio_policy'],'occasional');self.assertEqual(p.binding('hover')['audio_clips'],hover['audio_clips'])
+        p.reset_binding('peek');self.assertEqual(p.binding('peek')['audio_clips'],hover['audio_clips'])
+
+    def test_tucking_says_the_peek_line_and_that_line_does_not_bring_her_out(self):
+        p=self.pet;calls=[]
+        p.voice.trigger=lambda state,binding,options,**kw:calls.append(state) or True
+        self.tuck_right();self.assertIn('peek',calls)
+        d=p.edge_dock;p.voice.busy=True;p.voice.selected_state='peek'
+        try:
+            self.assertFalse(d.busy());self.now[0]+=1;d.update();self.assertTrue(d.tucked)
+            p.voice.selected_state='done';self.assertTrue(d.busy())
+        finally:p.voice.busy=False;p.voice.selected_state=None
+
+    def test_previewing_the_peek_voice_from_the_studio_works(self):
+        p=self.pet;p.preview_binding('peek');self.assertEqual(p.state,'peek');p.bubble_text()
+
+
+class PeakBadgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app=QApplication.instance() or QApplication([]);cls.app.setQuitOnLastWindowClosed(False)
+
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.path=pathlib.Path(self.temp.name)/'settings.json'
+        save_atomic(self.path,dict(appearance=dict(audio_muted=True)))
+        self.patch=patch.object(module,'SETTINGS',self.path);self.patch.start()
+        self.pet=module.Pet(offline=True);self.pet.timer.stop();self.pet.slow_timer.stop();self.pet.hover_timer.stop()
+        self.pet.show();self.pet.update_layout()
+
+    def tearDown(self):
+        self.pet.voice.stop();self.pet.hide();self.patch.stop();self.temp.cleanup()
+
+    def test_shown_by_default_in_the_lower_left_of_the_pet(self):
+        p=self.pet;b=p.peak_badge;self.assertTrue(b.isVisible())
+        r=p.pet_rect;s=p.scale_factor;c=b.geometry().center()
+        self.assertLess(c.x(),(r.left()+r.width()*.3)*s);self.assertGreater(c.x(),r.left()*s+2)
+        self.assertGreater(c.y(),(r.top()+r.height()*.7)*s)
+        self.assertTrue(b.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+
+    def test_menu_switches_it_off_and_on(self):
+        p=self.pet;menu=p.context_menu()
+        action=next(a for a in menu.actions() if a.text()=='点击关闭峰谷时刻');action.trigger()
+        self.assertFalse(p.options['peak_badge']);self.assertFalse(p.peak_badge.isVisible())
+        self.assertFalse(module.load_settings()['appearance']['peak_badge'])
+        menu.deleteLater();menu=p.context_menu()
+        action=next(a for a in menu.actions() if a.text()=='点击显示峰谷时刻');action.trigger()
+        self.assertTrue(p.peak_badge.isVisible());menu.deleteLater()
+
+    def test_style_colour_size_and_position_follow_the_settings(self):
+        p=self.pet;b=p.peak_badge
+        small=b.width();p.set_option('peak_badge_size',30);self.assertGreater(b.width(),small)
+        p.set_option('peak_badge_x',90);p.set_option('peak_badge_y',10)
+        r=p.pet_rect;s=p.scale_factor;c=b.geometry().center()
+        self.assertGreater(c.x(),(r.left()+r.width()*.6)*s);self.assertLess(c.y(),(r.top()+r.height()*.4)*s)
+        p.set_option('peak_badge_style','text');p.set_option('peak_badge_valley_color','#123456');p.set_option('peak_badge_peak_color','#abcdef')
+        b.info=dict(b.info,peak=False);self.assertEqual(b.colour().name(),'#123456')
+        b.preview_other(5);self.assertEqual(b.colour().name(),'#abcdef');self.assertTrue(b.peak())
+        image=b.grab().toImage();self.assertFalse(image.isNull())
+        p.set_option('peak_badge_peak_color','red');self.assertEqual(p.options['peak_badge_peak_color'],'#ff3b30')
+
 
 if __name__=='__main__':unittest.main()

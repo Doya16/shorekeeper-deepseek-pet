@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt,QSize,QTimer,QUrl
 from PySide6.QtGui import QPixmap,QIcon,QFontDatabase,QDesktopServices
 from PySide6.QtWidgets import QDialog,QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,QListWidget,QListWidgetItem,QLineEdit,QComboBox,QPushButton,QAbstractItemView,QTabWidget,QScrollArea,QDoubleSpinBox,QSpinBox,QCheckBox,QPlainTextEdit,QFileDialog
 from .binding_editor import TRIGGERS
-from .bindings import PLAYBACKS,ART_FALLBACK
+from .bindings import PLAYBACKS,FALLBACK
 from .appearance import stylesheet
 from .voice_editor import VoicePoolEditor
 from .control_guard import GuardedField
@@ -50,7 +50,7 @@ class BindingEditor(QDialog):
         play.addRow('播放速度',self.number('speed',.1,4,.1,' ×'))
         play.addRow('单次播完后再停留',self.number('hold_seconds',0,600,.5,' 秒'))
         play.addRow('循环总时长',self.number('loop_seconds',0,3600,.5,' 秒',zero='持续到下一次事件'))
-        self.next_state=self.combo('next_state',[('回到当前任务 / 待机','auto'),('保持此状态，直到新事件','hold')]+[(label,state) for state,(label,_) in TRIGGERS.items() if state not in ART_FALLBACK]); play.addRow('播放结束后切换到',self.next_state)
+        self.next_state=self.combo('next_state',[('回到当前任务 / 待机','auto'),('保持此状态，直到新事件','hold')]+[(label,state) for state,(label,_) in TRIGGERS.items() if state not in FALLBACK]); play.addRow('播放结束后切换到',self.next_state)
         interrupt=QCheckBox('允许新的 DeepSeek 状态提前打断'); self.controls['interruptible']=interrupt; interrupt.toggled.connect(lambda v:self.change('interruptible',v)); play.addRow(interrupt)
         desc=QLabel('单次：完整播放一遍，再等待设置的秒数。\n循环：总时长为 0 时持续播放；拖动松开、鼠标移开仍会结束相应交互。'); desc.setWordWrap(True); play.addRow(desc)
         self.timing=QLabel(); self.timing.setWordWrap(True); play.addRow(self.timing)
@@ -142,11 +142,11 @@ class BindingEditor(QDialog):
             if item.data(Qt.ItemDataRole.UserRole)==b['asset']: self.gallery.setCurrentItem(item); self.gallery.scrollToItem(item); break
         self.preview_animation=self.pet.get_animation(b['asset']); self.preview_start=time.monotonic()
         self.voice_pool.set_clips(b['audio_clips'])
-        # Art-only entries (贴边探头) have a picture and nothing else: no timing, bubble or voice of their own.
-        art_only=self.state in ART_FALLBACK
-        for i in range(1,self.tabs.count()): self.tabs.setTabEnabled(i,not art_only)
-        if art_only: self.tabs.setCurrentIndex(0)
-        self.try_button.setText('在桌宠上看看这张图' if art_only else '桌宠试听 / 试看')
+        # A pose (贴边探头) has its picture, bubble and voice, but no playback timing: it lasts as long as she is tucked.
+        pose=self.state in FALLBACK
+        self.tabs.setTabEnabled(1,not pose)
+        if pose and self.tabs.currentIndex()==1: self.tabs.setCurrentIndex(0)
+        self.try_button.setText('在桌宠上看看这张图' if pose else '桌宠试听 / 试看')
         self.loading=False; self.refresh_labels(); self.update_timing(); self.saved.setText('修改自动保存 · '+('已自定义' if b['custom'] else '当前为默认设置')); self.animate_preview()
     def refresh_labels(self):
         for i in range(self.triggers.count()):
@@ -181,7 +181,7 @@ class BindingEditor(QDialog):
         self.pet.set_binding(self.state,asset=item.data(Qt.ItemDataRole.UserRole)); self.load_selection()
     def reset_binding(self): self.pet.reset_binding(self.state); self.load_selection()
     def try_binding(self):
-        if self.state in ART_FALLBACK: self.pet.preview(self.pet.binding(self.state)['asset'])
+        if self.state in FALLBACK: self.pet.preview(self.pet.binding(self.state)['asset'])
         else: self.pet.preview_binding(self.state)
         self.preview_start=time.monotonic()
     def save_all(self): self.saved.setText('全部配置已保存' if self.pet.save_settings() else '保存失败，请检查目录权限。')

@@ -6,6 +6,7 @@ Off-peak time is half price. Update this table when DeepSeek changes its prices.
 """
 from datetime import datetime,timedelta,timezone
 from decimal import Decimal
+from .peak_hours import is_peak
 
 # family: (input served from cache, input not cached, output)
 PRICES={'flash':(Decimal('0.04'),Decimal('2'),Decimal('8')),'pro':(Decimal('0.30'),Decimal('9'),Decimal('27'))}
@@ -27,9 +28,9 @@ def family(provider,model):
 
 
 def peak(hour):
-    """Weekdays 9:00-12:00 and 14:00-18:00 Beijing time. Public holidays are not known and count as weekdays."""
-    t=datetime.fromtimestamp(hour*3600,BEIJING)
-    return t.weekday()<5 and (9<=t.hour<12 or 14<=t.hour<18)
+    """Peak price for a call made in this hour (hours since the epoch): weekdays 9:00-12:00 and 14:00-18:00 Beijing
+    time, statutory holidays excepted (peak_hours.py)."""
+    return is_peak(hour*3600)
 
 
 def count(value):

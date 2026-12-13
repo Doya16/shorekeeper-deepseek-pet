@@ -20,6 +20,7 @@ class VoicePlayer(QObject):
     status=Signal(str)
     prepared=Signal(int,str,str)
     changed=Signal()
+    finished=Signal(str)  # how a started line ended: 播完, 出错, 无法解码, 超时跳过, 停止
     def __init__(self,root,parent=None):
         super().__init__(parent); self.root=root; self.player=PcmPlayer(self); self.output=self.player
         self.pending=QTimer(self); self.pending.setSingleShot(True); self.pending.timeout.connect(self._play_pending)
@@ -29,15 +30,23 @@ class VoicePlayer(QObject):
         self.prepared.connect(self._prepared)
         self.player.errorOccurred.connect(self._error)
         self.player.mediaStatusChanged.connect(self._media_status)
-    def stop(self):
-        self.generation+=1; self.queued=None; self.busy=False; self.pending.stop(); self.player.stop(); self.player.setSource(QUrl()); self.next_path=None; self.selected_clip=None; self.selected_state=None; self.selected_binding={}; self.changed.emit()
+    def stop(self,fade=False,reason=''):
+        was_busy=self.busy
+        self.generation+=1; self.queued=None; self.busy=False; self.pending.stop(); self.player.stop(); self.player.setSource(QUrl()); self.next_path=None; self.selected_clip=None; self.selected_state=None; self.selected_binding={}
+        if was_busy: self.finished.emit('停止')
+        self.changed.emit()
+    def line_state(self):
+        return self.selected_state if self.busy else None
+    def speaking(self,owner):
+        """Shorekeeper's lines belong to no on-screen moment of their own."""
+        return False
     def _error(self,*_):
-        self.status.emit('音频暂时无法播放，桌宠继续运行。'); self._finish()
+        self.status.emit('音频暂时无法播放，桌宠继续运行。'); self._finish('出错')
     def _media_status(self,status):
         if status==QMediaPlayer.MediaStatus.EndOfMedia: self._finish()
-    def _finish(self):
+    def _finish(self,how='播完'):
         if not self.busy: return
-        self.busy=False; self.next_path=None; self.changed.emit()
+        self.busy=False; self.next_path=None; self.finished.emit(how); self.changed.emit()
         if self.queued:
             generation=self.generation
             QTimer.singleShot(0,lambda:self._drain(generation))
@@ -49,7 +58,8 @@ class VoicePlayer(QObject):
         if state in ('error','waiting','done','paused'): return 3
         if binding.get('audio_policy')=='turn': return 2
         return 1
-    def trigger(self,state,binding,options,preview=False,now=None,task=None,notification=False):
+    def trigger(self,state,binding,options,preview=False,now=None,task=None,notification=False,owner=None,barge=False):
+        # owner and barge are accepted for the newer callers (拓展功能 requests); this player does not use them.
         if options.get('audio_muted'):
             if preview: self.status.emit('安静陪伴（静音）已开启，请先在设置或右键菜单取消静音。')
             return False
@@ -75,7 +85,7 @@ class VoicePlayer(QObject):
         # Protect a whole utterance, including its delay and decoder startup.
         # Passive idle/hover must not cut in after a short GIF or mouse leave.
         if not preview and self.busy:
-            if state in ('idle','hover'): return False
+            if state in ('idle','hover','peek'): return False
             request=dict(state=state,binding=copy.deepcopy(binding),options=dict(options),task=task)
             if not self.queued or self.priority(state,binding)>=self.priority(self.queued['state'],self.queued['binding']): self.queued=request
             return False

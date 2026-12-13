@@ -1,0 +1,6 @@
+{
+  "id": "voice",
+  "name": "语音指令",
+  "version": "1.0.0",
+  "host_api": 1
+}

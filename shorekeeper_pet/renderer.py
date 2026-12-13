@@ -23,6 +23,10 @@ class PetRenderer:
         r=self.pet_rect; ratio=min(r.width()/image.width(),r.height()/image.height())
         width=image.width()*ratio; height=image.height()*ratio
         return QRectF(r.center().x()-width/2,r.center().y()-height/2,width,height)
+    def chat_slot_height(self):
+        """Room for the open typing bar, in scene units (0 while it is closed)."""
+        bar=getattr(self,'chat_input',None)
+        return bar.height()/self.scale_factor if bar is not None and bar.shown else 0
     def update_layout(self):
         area=self.screen_area(); self.layout_area=area
         anchor=None
@@ -43,8 +47,15 @@ class PetRenderer:
         bar_width*=self.quota_display_scale; bar_height*=self.quota_display_scale
         width=max(size,bar_width if opts['show_quota'] else 0)+8; self.scene_width=width
         self.pet_rect=QRectF((width-size)/2,4,size,size)
-        self.quota_rect=QRectF((width-bar_width)/2,size+8,bar_width,bar_height) if opts['show_quota'] else QRectF()
+        # The typing bar (chat_input.py), while open, takes the quota box's place: right under her without the box,
+        # otherwise under or above it as chosen in 设置 → 拓展功能 → 打字输入框.
+        chat=self.chat_slot_height(); above=bool(chat) and opts['show_quota'] and self.chat_input.position()=='above'
+        quota_top=size+8+(chat+4 if above else 0)
+        self.quota_rect=QRectF((width-bar_width)/2,quota_top,bar_width,bar_height) if opts['show_quota'] else QRectF()
+        chat_top=size+8 if above or not opts['show_quota'] else self.quota_rect.bottom()+4
+        self.chat_rect=QRectF(0,chat_top,width,chat) if chat else QRectF()
         height=self.quota_rect.bottom()+6 if opts['show_quota'] else self.pet_rect.bottom()+4
+        if chat: height=max(height,self.chat_rect.bottom()+2)
         self.scene_height=height
         target_width=min(size*opts['bubble_width_ratio']*self.scale_factor,area.width())
         center=self.pet_rect.center().x()*self.scale_factor
@@ -75,6 +86,7 @@ class PetRenderer:
             if anchor:
                 self.move(round(anchor[0]-self.pet_rect.center().x()*self.scale_factor),round(anchor[1]-self.pet_rect.bottom()*self.scale_factor)); self.clamp_position()
         self.lock_button.position_on_pet()
+        if hasattr(self,'peak_badge'): self.peak_badge.position_on_pet()
         self.pointer_mode.refresh()
         self.setToolTip(self.quota_details()); self.update_bubble(); self.size_changed.emit()
 
