@@ -193,5 +193,52 @@ class PeakBadgeTests(unittest.TestCase):
         image=b.grab().toImage();self.assertFalse(image.isNull())
         p.set_option('peak_badge_peak_color','red');self.assertEqual(p.options['peak_badge_peak_color'],'#ff3b30')
 
+    def test_the_countdown_sits_under_the_mark_and_can_move_on_its_own(self):
+        p=self.pet;b=p.peak_badge;c=b.countdown
+        self.assertTrue(c.isVisible());self.assertAlmostEqual(c.geometry().center().x(),b.geometry().center().x(),delta=2)
+        self.assertGreaterEqual(c.geometry().top(),b.geometry().center().y())
+        p.set_option('peak_badge_x',60);self.assertAlmostEqual(c.geometry().center().x(),b.geometry().center().x(),delta=2)  # bound: moves along
+        p.set_option('peak_countdown_bound',False);p.set_option('peak_countdown_x',90);p.set_option('peak_countdown_y',10)
+        r=p.pet_rect;s=p.scale_factor
+        self.assertGreater(c.geometry().center().x(),(r.left()+r.width()*.7)*s);self.assertLess(c.geometry().center().y(),(r.top()+r.height()*.3)*s)
+        p.set_option('peak_countdown',False);self.assertFalse(c.isVisible())
+
+    def test_the_countdown_colour_follows_the_mark_unless_chosen(self):
+        p=self.pet;b=p.peak_badge;b.info=dict(b.info,peak=True)
+        self.assertEqual(b.countdown_colour().name(),p.options['peak_badge_peak_color'])
+        p.set_option('peak_countdown_follow',False);p.set_option('peak_countdown_color','#123456')
+        self.assertEqual(b.countdown_colour().name(),'#123456')
+        self.assertFalse(b.countdown.grab().toImage().isNull())
+
+    def test_the_tooltip_says_what_it_is_and_counts_down(self):
+        from shorekeeper_pet.peak_badge import tooltip_html,countdown_text
+        self.assertEqual(countdown_text(2*3600+13*60+5),'02h13m05s');self.assertEqual(countdown_text(63*3600),'63h00m00s')
+        self.assertEqual(countdown_text(None),'--h--m--s')
+        self.assertEqual(tooltip_html(True,65),'<b>DeepSeek 高峰时段</b><br>现在调用 DSH 将按谷时的两倍计费。<br>距离谷时还有：00h01m05s<br>右键桌宠可以关闭这个提示点')
+        self.assertEqual(tooltip_html(False,65),'<b>DeepSeek 谷值时段</b><br>现在调用 DSH 收费只有峰时的一半。<br>距离峰时还有：00h01m05s<br>右键桌宠可以关闭这个提示点')
+        p=self.pet;b=p.peak_badge;centre=QPointF(b.geometry().center())
+        self.assertTrue(b.hit(centre));self.assertTrue(b.hit(QPointF(b.countdown.geometry().center())))
+        self.assertFalse(b.hit(QPointF(p.pet_rect.center()*p.scale_factor)))
+        from PySide6.QtGui import QHelpEvent
+        event=QHelpEvent(QEvent.Type.ToolTip,centre.toPoint(),p.mapToGlobal(centre.toPoint()))
+        self.assertTrue(p.event(event));self.assertTrue(b.tip_shown)
+
+    def test_in_the_balance_box_a_click_on_the_mark_switches_the_view(self):
+        p=self.pet;b=p.peak_badge;p.set_option('peak_badge_place','quota')
+        self.assertFalse(b.isVisible());self.assertFalse(b.countdown.isVisible())
+        balance=p.quota_display_label();hit=p.quota_hit_rect()
+        mark=QPointF(hit.left()+hit.height()*.4,hit.center().y());rest=QPointF(hit.left()+hit.width()*.6,hit.center().y())
+        self.assertTrue(b.hit(mark));self.assertFalse(b.hit(rest))
+        def click(at):
+            for kind,buttons in ((QEvent.Type.MouseButtonPress,Qt.MouseButton.LeftButton),(QEvent.Type.MouseButtonRelease,Qt.MouseButton.NoButton)):
+                e=QMouseEvent(kind,at,at+QPointF(p.pos()),Qt.MouseButton.LeftButton,buttons,Qt.KeyboardModifier.NoModifier)
+                (p.mousePressEvent if kind==QEvent.Type.MouseButtonPress else p.mouseReleaseEvent)(e)
+        refreshed=[];p.refresh_quota=lambda:refreshed.append(1)
+        click(mark);self.assertEqual(p.options['peak_badge_quota_view'],'peak')
+        self.assertRegex(p.quota_display_label(),r'^(高峰|谷时) · \d{2,}h\d{2}m\d{2}s后转(谷时|高峰)$')
+        click(mark);self.assertEqual(p.quota_display_label(),balance)
+        click(rest);self.assertEqual(refreshed,[1])  # the rest of the box still refreshes the balance
+        self.assertFalse(p.grab().toImage().isNull())
+
 
 if __name__=='__main__':unittest.main()

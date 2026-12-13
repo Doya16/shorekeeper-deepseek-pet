@@ -45,8 +45,8 @@ class PeakHoursTests(unittest.TestCase):
         self.assertTrue(workday(at(2028,10,2).date()))
 
     def test_describe(self):
-        self.assertEqual(describe(status(at(2026,12,16,10))),'高峰时段 · 12:00 转为空闲')
-        self.assertEqual(describe(status(at(2026,12,18,19))),'空闲时段 · 12月21日 09:00 转为高峰')
+        self.assertEqual(describe(status(at(2026,12,16,10))),'高峰时段 · 12:00 转为谷时')
+        self.assertEqual(describe(status(at(2026,12,18,19))),'谷值时段 · 12月21日 09:00 转为高峰')
 
     def test_pricing_uses_the_same_calendar(self):
         hour=lambda t:int(t.timestamp()//3600)

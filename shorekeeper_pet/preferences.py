@@ -164,46 +164,77 @@ class Preferences(QDialog):
         self.resize(width,height); g=self.frameGeometry()
         self.move(max(screen.left(),min(g.left(),screen.right()+1-g.width())),max(screen.top(),min(g.top(),screen.bottom()+1-g.height())))
     def peak_section(self,page):
-        """峰谷时刻: the mark beside her that shows whether DeepSeek bills peak or off-peak prices now."""
-        from .peak_badge import STYLES
+        """峰谷时刻: whether DeepSeek bills peak or off-peak prices now, and the countdown to the next switch."""
+        from .peak_badge import STYLES,PLACES
         page.section('峰谷时刻',self.preview('peak'))
-        shown=QCheckBox('在桌宠旁显示峰谷时刻'); shown.toggled.connect(lambda value:self.change('peak_badge',value)); self.controls['peak_badge']=shown; page.addRow(shown)
+        shown=QCheckBox('显示峰谷时刻'); shown.toggled.connect(lambda value:self.change('peak_badge',value)); self.controls['peak_badge']=shown; page.addRow(shown)
+        place=QComboBox()
+        for value,label in PLACES.items(): place.addItem(label,value)
+        place.currentIndexChanged.connect(lambda:self.change('peak_badge_place',place.currentData())); self.controls['peak_badge_place']=place; page.addRow('显示位置',place)
         style=QComboBox()
         for value,label in STYLES.items(): style.addItem(label,value)
         style.currentIndexChanged.connect(lambda:self.change('peak_badge_style',style.currentData())); self.controls['peak_badge_style']=style; page.addRow('样式',style)
         page.addRow('大小',self.spin('peak_badge_size',6,48,' px'))
         page.addRow('横向位置',self.spin('peak_badge_x',0,100,' %')); page.addRow('纵向位置',self.spin('peak_badge_y',0,100,' %'))
-        reset=QPushButton('回到默认位置'); reset.clicked.connect(self.reset_peak_place); page.addRow(reset)
+        reset=QPushButton('回到默认位置'); reset.clicked.connect(self.reset_peak_place); page.addRow(reset); self.peak_reset=reset
         colours=QHBoxLayout(); self.peak_color_buttons={}
-        for key,label in (('peak_badge_peak_color','高峰'),('peak_badge_valley_color','空闲')):
+        for key,label in (('peak_badge_peak_color','高峰'),('peak_badge_valley_color','谷时')):
             button=QPushButton(label); button.setObjectName('colorButton'); button.setToolTip('点击打开调色盘')
             button.clicked.connect(lambda checked=False,key=key,label=label:self.choose_peak_color(key,label)); self.peak_color_buttons[key]=(button,label); colours.addWidget(button)
-        default=QPushButton('默认颜色'); default.clicked.connect(self.reset_peak_colors); colours.addWidget(default)
-        other=QPushButton('预览另一种状态'); other.setToolTip('5 秒内显示与现在相反的状态，方便检查颜色'); other.clicked.connect(lambda:self.pet.peak_badge.preview_other(5)); colours.addWidget(other)
         colours.addStretch(1); page.addRow('颜色',colours)
+        actions=QHBoxLayout()
+        default=QPushButton('默认颜色'); default.clicked.connect(self.reset_peak_colors); actions.addWidget(default)
+        other=QPushButton('预览另一种状态'); other.setToolTip('5 秒内显示与现在相反的状态，方便检查颜色'); other.clicked.connect(lambda:self.pet.peak_badge.preview_other(5)); actions.addWidget(other)
+        actions.addStretch(1); page.addRow(actions)
+        countdown=QCheckBox('显示切换倒计时'); countdown.toggled.connect(lambda value:self.change('peak_countdown',value)); self.controls['peak_countdown']=countdown; page.addRow(countdown)
+        page.addRow('倒计时字号',self.spin('peak_countdown_size',6,40,' px'))
+        follow=QCheckBox('跟随峰谷颜色'); follow.toggled.connect(lambda value:self.change('peak_countdown_follow',value)); self.controls['peak_countdown_follow']=follow
+        colour_row=QHBoxLayout(); colour_row.addWidget(follow)
+        own=QPushButton('倒计时颜色'); own.setObjectName('colorButton'); own.setToolTip('点击打开调色盘'); own.clicked.connect(self.choose_countdown_color); colour_row.addWidget(own); colour_row.addStretch(1)
+        self.countdown_color_button=own; page.addRow('倒计时颜色',colour_row)
+        bound=QCheckBox('跟随点或字一起移动（在它正下方）'); bound.toggled.connect(lambda value:self.change('peak_countdown_bound',value)); self.controls['peak_countdown_bound']=bound; page.addRow(bound)
+        page.addRow('倒计时横向',self.spin('peak_countdown_x',0,100,' %')); page.addRow('倒计时纵向',self.spin('peak_countdown_y',0,100,' %'))
         self.peak_now=QLabel(); self.peak_now.setWordWrap(True); page.addRow('现在',self.peak_now)
-        note=QLabel('按 DeepSeek 官方价格页的规则：北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰时段，其余时间（含周末和法定节假日全天）为空闲时段，价格是高峰的一半。'
-                    '位置是相对桌宠形象方框的百分比：横向 0% 为最左、100% 为最右，纵向 0% 为最上、100% 为最下。右键桌宠也可以显示或关闭。')
+        note=QLabel('按 DeepSeek 官方价格页的规则：北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰时段，其余时间（含周末和法定节假日全天）为谷时，价格是高峰的一半。'
+                    '位置是相对桌宠形象方框的百分比：横向 0% 为最左、100% 为最右，纵向 0% 为最上、100% 为最下。'
+                    '显示在余额框左侧时，点击那个点或字，可以在余额和峰谷倒计时之间切换。鼠标停在上面会显示说明。右键桌宠也可以显示或关闭。')
         note.setWordWrap(True); page.addRow(note)
     def reset_peak_place(self):
         from .appearance import DEFAULTS
-        for key in ('peak_badge_x','peak_badge_y'): self.pet.set_option(key,DEFAULTS[key])
-        self.refresh_controls()
+        for key in ('peak_badge_x','peak_badge_y','peak_countdown_x','peak_countdown_y'): self.pet.set_option(key,DEFAULTS[key])
+        self.pet.set_option('peak_countdown_bound',True); self.refresh_controls()
     def choose_peak_color(self,key,label):
         from PySide6.QtGui import QColor
         from PySide6.QtWidgets import QColorDialog
         colour=QColorDialog.getColor(QColor(self.pet.options[key]),self,f'峰谷时刻 · {label}颜色')
         if colour.isValid(): self.change(key,colour.name()); self.paint_peak_buttons()
+    def choose_countdown_color(self):
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QColorDialog
+        colour=QColorDialog.getColor(QColor(self.pet.options['peak_countdown_color']),self,'峰谷时刻 · 倒计时颜色')
+        if colour.isValid(): self.change('peak_countdown_color',colour.name()); self.change('peak_countdown_follow',False); self.refresh_controls()
     def reset_peak_colors(self):
         from .appearance import DEFAULTS
-        for key in ('peak_badge_peak_color','peak_badge_valley_color'): self.change(key,DEFAULTS[key])
-        self.paint_peak_buttons()
+        for key in ('peak_badge_peak_color','peak_badge_valley_color','peak_countdown_color','peak_countdown_follow'): self.change(key,DEFAULTS[key])
+        self.refresh_controls()
     def paint_peak_buttons(self):
         from . import peak_hours
+        from .peak_badge import countdown_text,remaining
+        o=self.pet.options
         for key,(button,label) in self.peak_color_buttons.items():
-            colour=self.pet.options[key]
+            colour=o[key]
             button.setText(f'{label} {colour.upper()}'); button.setStyleSheet(f'QPushButton{{border-left:16px solid {colour};padding-left:8px;}}')
-        self.peak_now.setText(peak_hours.describe(peak_hours.status()))
+        own=o['peak_countdown_color']
+        self.countdown_color_button.setText('倒计时颜色 '+own.upper()); self.countdown_color_button.setStyleSheet(f'QPushButton{{border-left:16px solid {own};padding-left:8px;}}')
+        info=peak_hours.status(); self.peak_now.setText(peak_hours.describe(info)+f'（还有 {countdown_text(remaining(info))}）')
+        # Controls that do nothing in the current choice are greyed out.
+        on=o['peak_badge']; beside=on and o['peak_badge_place']=='pet'; countdown=beside and o['peak_countdown']
+        for key in ('peak_badge_place','peak_badge_style','peak_badge_size'): self.controls[key].setEnabled(on)
+        for key in ('peak_badge_x','peak_badge_y'): self.controls[key].setEnabled(beside)
+        self.peak_reset.setEnabled(beside); self.controls['peak_countdown'].setEnabled(beside)
+        for key in ('peak_countdown_size','peak_countdown_follow','peak_countdown_bound'): self.controls[key].setEnabled(countdown)
+        self.countdown_color_button.setEnabled(countdown and not o['peak_countdown_follow'])
+        for key in ('peak_countdown_x','peak_countdown_y'): self.controls[key].setEnabled(countdown and not o['peak_countdown_bound'])
     def line_style(self,kind):
         """Bold and italic switches and a colour button for one floating-text line."""
         row=QHBoxLayout(); row.setSpacing(10)
@@ -309,6 +340,7 @@ class Preferences(QDialog):
         if self.loading: return
         try:
             ok=self.pet.set_option(key,value); self.status.setText('已自动保存' if ok else '保存失败，请检查目录权限。')
+            if key.startswith('peak_'): self.paint_peak_buttons()
         except OSError as error:
             self.refresh_controls(); self.status.setText('设置未更改：'+str(error))
     def apply_style(self):

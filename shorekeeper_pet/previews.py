@@ -107,16 +107,37 @@ class CardPreview(QWidget):
         self.caption(p,f'按当前屏幕比例 · {round(self.pet.requested_scale*100)}%')
 
     def draw_peak(self,p,ms):
-        # Her idle art with the mark where the settings put it: peak for the first half of the loop, off-peak after.
-        from .peak_badge import paint_mark,extent,BASE_PET
-        self.desk(p);o=self.pet.options;box=self.pet_box(128,bottom=self.height()-30);self.draw_art(p,box,'idle',ms)
-        peak=ms<LOOPS['peak']/2
-        if o['peak_badge']:
-            side=extent(o['peak_badge_size']*box.width()/BASE_PET,o['peak_badge_style'])
-            centre=QPointF(box.left()+box.width()*o['peak_badge_x']/100,box.top()+box.height()*o['peak_badge_y']/100)
-            paint_mark(p,centre,side,o['peak_badge_peak_color'] if peak else o['peak_badge_valley_color'],o['peak_badge_style'],peak,o.get('font_family'))
-            self.caption(p,'高峰时段' if peak else '空闲时段（价格减半）')
-        else:self.caption(p,'峰谷时刻已关闭')
+        # Her idle art with the mark as the settings put it: peak for the first half of the loop, off-peak after.
+        # Beside her: the mark and its countdown. In the balance box: the mark at its left end, the box showing the
+        # balance first and then the countdown, as a click on the mark switches it.
+        from .peak_badge import paint_mark,paint_countdown,extent,countdown_text,quota_text,BASE_PET
+        self.desk(p);o=self.pet.options;box=self.pet_box(118,bottom=self.height()-46);self.draw_art(p,box,'idle',ms)
+        peak=ms<LOOPS['peak']/2;colour=QColor(o['peak_badge_peak_color'] if peak else o['peak_badge_valley_color']);left=(LOOPS['peak']/2-ms%(LOOPS['peak']/2))/1000
+        seconds=int(3600+1800+left)
+        if not o['peak_badge']:self.caption(p,'峰谷时刻已关闭');return
+        if o['peak_badge_place']=='quota':
+            f=font(o['font_family'],max(7,round(o['quota_font_size']*SCALE)));metrics=QFontMetricsF(f)
+            view=ms%(LOOPS['peak']/2)>=LOOPS['peak']/4
+            text=quota_text(peak,seconds) if view else self.pet.quota_label(compact=True)
+            zone=metrics.height()+12;width=min(self.width()-16,metrics.horizontalAdvance(quota_text(True,99999))+zone+16);height=metrics.height()+10
+            bar=QRectF((self.width()-width)/2,box.bottom()+2,width,height)
+            p.save();p.setPen(QPen(QUOTA_EDGE,1.2));p.setBrush(QUOTA_FILL);p.drawRoundedRect(bar,6,6)
+            side=extent(min(zone*.42,o['peak_badge_size']*.6),o['peak_badge_style'])
+            paint_mark(p,QPointF(bar.left()+zone*.55,bar.center().y()),side,colour,o['peak_badge_style'],peak,o.get('font_family'))
+            p.setFont(f);p.setPen(colour.darker(135) if view else QColor('#204e7d'))
+            p.drawText(QRectF(bar.left()+zone,bar.top(),bar.width()-zone-6,bar.height()),Qt.AlignmentFlag.AlignCenter,text);p.restore()
+            self.caption(p,'余额框 · 点击点或字切换' if not view else ('高峰时段' if peak else '谷时（价格减半）'));return
+        side=extent(o['peak_badge_size']*box.width()/BASE_PET,o['peak_badge_style'])
+        centre=QPointF(box.left()+box.width()*o['peak_badge_x']/100,box.top()+box.height()*o['peak_badge_y']/100)
+        paint_mark(p,centre,side,colour,o['peak_badge_style'],peak,o.get('font_family'))
+        if o['peak_countdown']:
+            f=QFont(o.get('font_family') or 'Microsoft YaHei');f.setPixelSize(max(6,round(o['peak_countdown_size']*box.width()/BASE_PET)));f.setBold(True)
+            metrics=QFontMetricsF(f);w=metrics.horizontalAdvance('000h00m00s')+8;h=metrics.height()+4
+            if o['peak_countdown_bound']:cx,top=centre.x(),centre.y()+side/2-h*.15
+            else:cx,top=box.left()+box.width()*o['peak_countdown_x']/100,box.top()+box.height()*o['peak_countdown_y']/100-h/2
+            own=colour if o['peak_countdown_follow'] else QColor(o['peak_countdown_color'])
+            paint_countdown(p,QRectF(max(2,min(self.width()-w-2,cx-w/2)),top,w,h),f,countdown_text(seconds),own)
+        self.caption(p,'高峰时段' if peak else '谷时（价格减半）')
 
     def draw_fonts(self,p,ms):
         self.desk(p);o=self.pet.options;box=self.pet_box(104,bottom=self.height()-44,center=70)

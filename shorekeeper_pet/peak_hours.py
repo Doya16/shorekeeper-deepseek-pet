@@ -75,11 +75,11 @@ def status(moment=None):
 
 
 def describe(info):
-    """A short line such as '高峰时段 · 12:00 后转为空闲' for tooltips and the settings page."""
-    name='高峰时段' if info['peak'] else '空闲时段'
+    """A short line such as '高峰时段 · 12:00 转为谷时' for the settings page."""
+    name='高峰时段' if info['peak'] else '谷值时段'
     change=info['next']
     if change is None: return name
-    after='转为空闲' if info['peak'] else '转为高峰'
+    after='转为谷时' if info['peak'] else '转为高峰'
     when=change.strftime('%H:%M') if change.date()==info['now'].date() else f"{change.month}月{change.day}日 {change.strftime('%H:%M')}"
     text=f'{name} · {when} {after}'
     if not info['known']: text+='（今年的法定节假日未收录，按普通日期计算）'

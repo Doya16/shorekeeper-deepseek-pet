@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, collections, json, math, os, pathlib, random, sys, threading, time
 from datetime import datetime
 from PIL import Image
-from PySide6.QtCore import Qt, QTimer, QRectF, QPoint, QSize, Signal, QObject, QLockFile, QEvent
+from PySide6.QtCore import Qt, QTimer, QRectF, QPoint, QPointF, QSize, Signal, QObject, QLockFile, QEvent
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QFont, QImage, QPixmap, QIcon, QAction, QCursor
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QCheckBox, QGroupBox, QListWidget, QAbstractItemView,QScrollArea
 from .bridge import Monitor, RateClient, ROOT
@@ -287,7 +287,31 @@ class Pet(PetRenderer,QWidget):
         self.quota_refresh.request(self.options['deepseek_home'],silent=True)
 
     def quota_display_label(self):
+        if self.peak_quota_view():
+            from .peak_badge import quota_text
+            return quota_text(self.peak_badge.peak(),self.peak_badge.seconds())
         return self.quota_refresh.label() or self.quota_label(compact=True)
+
+    # 峰谷时刻 in the balance box: the mark at its left end; a click on the mark switches the box between the balance
+    # and the peak/off-peak state with its countdown.
+    def peak_in_quota(self):
+        o=self.options; return o['peak_badge'] and o['peak_badge_place']=='quota' and o['show_quota']
+
+    def peak_quota_view(self):
+        return self.peak_in_quota() and self.options['peak_badge_quota_view']=='peak' and hasattr(self,'peak_badge')
+
+    def peak_quota_zone(self):
+        """The mark's part of the balance box, in the box's own (unscaled) units."""
+        bar_height=self.quota_base_height/self.quota_pet_factor
+        return bar_height*.9
+
+    def peak_quota_hit(self,local):
+        if not self.peak_in_quota(): return False
+        r=self.quota_hit_rect(); zone=r.height()*.9
+        return QRectF(r.left(),r.top(),zone,r.height()).contains(local)
+
+    def toggle_peak_quota(self):
+        self.set_option('peak_badge_quota_view','balance' if self.options['peak_badge_quota_view']=='peak' else 'peak')
 
     def on_quota_read(self,ticket,result):
         self.on_quota(result)
@@ -563,6 +587,9 @@ class Pet(PetRenderer,QWidget):
 
     def event(self,event):
         if event.type()==QEvent.Type.ToolTip:
+            # Over 峰谷时刻 (the mark, its countdown, or the mark in the balance box): its own tooltip, kept up to date.
+            if hasattr(self,'peak_badge') and self.peak_badge.hit(QPointF(event.pos())):
+                self.peak_badge.show_tooltip(event.globalPos()); return True
             self.setToolTip(self.quota_details())
         return super().event(event)
 
@@ -601,7 +628,8 @@ class Pet(PetRenderer,QWidget):
             moved=(event.globalPosition()-self.quota_press).manhattanLength()>QApplication.startDragDistance()
             refresh=not moved and not self.quota_click_cancelled and self.quota_hit_rect().contains(event.position())
             self.quota_press=None
-            if refresh: self.refresh_quota()
+            if refresh and self.peak_quota_hit(event.position()): self.toggle_peak_quota()
+            elif refresh: self.refresh_quota()
             event.accept(); return
         if self.locked: event.accept(); return
         if event.button()!=Qt.MouseButton.LeftButton: return
@@ -816,7 +844,7 @@ class Pet(PetRenderer,QWidget):
         if key=='fullscreen_hide': self.fullscreen_guard.check()
         if key in ('rest_reminder','rest_interval_minutes'): self.rest_reminder.options_changed()
         if key=='rest_snooze_minutes': self.rest_reminder.snooze_changed()
-        if key in ('audio_muted','interaction_locked','fullscreen_hide','rest_reminder') and self.preferences: self.preferences.refresh_controls()
+        if key in ('audio_muted','interaction_locked','fullscreen_hide','rest_reminder','peak_badge','peak_badge_quota_view') and self.preferences: self.preferences.refresh_controls()
         if key.startswith('deepseek'): self.refresh_event.set()
         if key in ('check_updates_periodic','update_interval_hours','ignored_update_version','update_snoozed_date'):
             self.updates.reconfigure()
