@@ -42,7 +42,13 @@ class NotificationWidgetTests(unittest.TestCase):
         p.on_status(status);p.notification_until=0;p.tick();self.assertEqual(p.state,'idle')
         serial=p.controller.serial;p.on_status(dict(status,events=[]));self.assertEqual(p.controller.serial,serial)
     def test_frequency_controls_locks_and_startup_checkbox_persist(self):
-        p=self.pet;p.open_bindings();editor=p.binding_editor;editor.state='idle';editor.load_selection()
+        p=self.pet;p.open_bindings();editor=p.binding_editor
+        # 贴边探头 has its own two switches: the line, and the bubble.
+        editor.state='peek';editor.load_selection();self.assertFalse(editor.peek_row.isHidden())
+        editor.peek_voice.setChecked(False);self.assertFalse(p.binding('peek')['audio_enabled']);self.assertTrue(editor.peek_bubble.isChecked())
+        editor.peek_bubble.setChecked(False);self.assertEqual(p.binding('peek')['bubble_mode'],'off')
+        self.assertTrue(p.binding('hover')['audio_enabled'])  # 鼠标停留 keeps its own
+        editor.state='idle';editor.load_selection();self.assertTrue(editor.peek_row.isHidden())
         combo=editor.controls['audio_policy'];self.assertEqual(combo.currentData(),'session')
         self.assertFalse(editor.controls['audio_chance'].isEnabled())
         combo.setCurrentIndex(combo.findData('occasional'));self.assertTrue(editor.controls['audio_chance'].isEnabled())

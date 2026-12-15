@@ -33,6 +33,13 @@ class BindingEditor(QDialog):
         text.addWidget(self.heading); text.addWidget(self.description); text.addWidget(self.current)
         actions=QHBoxLayout(); self.try_button=QPushButton('桌宠试听 / 试看'); self.try_button.clicked.connect(self.try_binding); actions.addWidget(self.try_button)
         self.reset_button=QPushButton('此项恢复默认'); self.reset_button.clicked.connect(self.reset_binding); actions.addWidget(self.reset_button); text.addLayout(actions)
+        # 贴边探头 only: whether tucking says its line, and whether it shows a bubble, each on its own.
+        self.peek_row=QWidget(); peek=QHBoxLayout(self.peek_row); peek.setContentsMargins(0,4,0,0); peek.addWidget(QLabel('贴边藏起时：'))
+        self.peek_voice=QCheckBox('说台词'); self.peek_voice.setToolTip('播放「语音与配对气泡」里的台词。还需在 设置 → 桌面与声音 打开语音。')
+        self.peek_voice.toggled.connect(lambda on:(self.change('audio_enabled',on),self.load_selection())); peek.addWidget(self.peek_voice)
+        self.peek_bubble=QCheckBox('显示气泡'); self.peek_bubble.setToolTip('显示台词的字幕气泡；不说台词时，只显示气泡、不出声。')
+        self.peek_bubble.toggled.connect(lambda on:(self.change('bubble_mode','audio' if on else 'off'),self.load_selection())); peek.addWidget(self.peek_bubble)
+        peek.addStretch(1); text.addWidget(self.peek_row); self.peek_row.hide()
         self.tabs=QTabWidget(); right.addWidget(self.tabs,1)
         gifs=QWidget(); gifbox=QVBoxLayout(gifs)
         files=QHBoxLayout(); gifbox.addLayout(files)
@@ -144,6 +151,7 @@ class BindingEditor(QDialog):
         self.voice_pool.set_clips(b['audio_clips'])
         # A pose (贴边探头) has its picture, bubble and voice, but no playback timing: it lasts as long as she is tucked.
         pose=self.state in FALLBACK
+        self.peek_row.setVisible(pose); self.peek_voice.setChecked(b['audio_enabled']); self.peek_bubble.setChecked(b['bubble_mode']!='off')
         self.tabs.setTabEnabled(1,not pose)
         if pose and self.tabs.currentIndex()==1: self.tabs.setCurrentIndex(0)
         self.try_button.setText('在桌宠上看看这张图' if pose else '桌宠试听 / 试看')

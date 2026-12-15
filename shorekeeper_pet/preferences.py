@@ -196,10 +196,7 @@ class Preferences(QDialog):
         page.addRow('倒计时横向',self.spin('peak_countdown_x',0,100,' %')); page.addRow('倒计时纵向',self.spin('peak_countdown_y',0,100,' %'))
         self.peak_now=QLabel(); self.peak_now.setWordWrap(True); page.addRow('现在',self.peak_now)
         self.peak_clock=QTimer(self); self.peak_clock.setInterval(1000); self.peak_clock.timeout.connect(self.tick_peak)
-        note=QLabel('按 DeepSeek 官方价格页的规则：北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰时段，其余时间（含周末和法定节假日全天）为谷时，价格是高峰的一半。'
-                    '位置是相对桌宠形象方框的百分比：横向 0% 为最左、100% 为最右，纵向 0% 为最上、100% 为最下。'
-                    '默认显示在余额框左侧：左边的循环箭头红色表示高峰、绿色表示谷时，点击它，余额框在算力余额和「峰谷状态 + 切换倒计时」之间切换。'
-                    '选「桌宠旁」时改为桌宠旁的圆点或「峰」「谷」字，下方带倒计时，样式、大小和位置在上面调整。鼠标停在上面会显示说明，右键桌宠可以显示或关闭。')
+        note=QLabel('高峰：北京时间工作日 9:00–12:00、14:00–18:00；其余时间和法定节假日为谷时。选「桌宠旁」时，可在右上角预览中拖动圆点或倒计时调整位置。')
         note.setWordWrap(True); page.addRow(note)
     def reset_peak_place(self):
         from .appearance import DEFAULTS
@@ -267,7 +264,13 @@ class Preferences(QDialog):
             colour=self.pet.options[f'turn_cost_{kind}_color']
             button.setText('颜色 '+colour.upper()); button.setStyleSheet(f'QPushButton{{border-left:16px solid {colour};padding-left:8px;}}')
     def preview(self,mode):
-        view=CardPreview(self.pet,mode); self.previews[mode]=view; return view
+        view=CardPreview(self.pet,mode); self.previews[mode]=view
+        if mode=='peak': view.moved=self.move_peak
+        return view
+    def move_peak(self,key,value):
+        """A drag in the 峰谷时刻 preview: the same as typing the value into its box (which saves it)."""
+        control=self.controls.get(key)
+        if control is not None and control.value()!=value: control.setValue(value)
     def select_page(self,title):
         """A top-level tab, or a 拓展功能 feature by its name (opens its 设置 tab)."""
         for index in range(self.tabs.count()):

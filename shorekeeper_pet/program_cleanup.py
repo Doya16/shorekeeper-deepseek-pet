@@ -70,6 +70,16 @@ def prune(root,running_version):
                     moved=folder/f'.removing-{entry.name}'; path.rename(moved); path=moved
                 _remove(path); removed.append(name); freed+=size
             except (OSError,ValueError): failed.append(name)
+    # The downloaded update (.update-cache/<id>) goes too once its helper has exited (clean_caches keeps a cache whose
+    # owner still runs); the next start would also remove it, but the pet may run for days.
+    cache=root/'.update-cache'
+    if cache.is_dir() and not _linked(cache):
+        before={e.name:_size(e) for e in cache.iterdir() if e.is_dir() and not _linked(e)}
+        from .update_recovery import clean_caches
+        try: clean_caches(root)
+        except OSError: pass
+        for name,size in before.items():
+            if not (cache/name).exists(): removed.append('.update-cache/'+name); freed+=size
     result=dict(time=time.time(),version=running_version,removed=removed,failed=failed,freed_bytes=freed)
     if removed or failed:
         try: atomic_json(root/REPORT,result)

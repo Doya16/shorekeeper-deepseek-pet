@@ -51,11 +51,10 @@
   | 名称 | 状态 | 名称 | 状态 |
   | --- | --- | --- | --- |
   | 点头 | done | 喝奶茶 | feed |
-  | 摇头 | paused | 哈气 | doubleclick |
-  | 卖萌 | waiting | 贴贴 | drop |
-  | 道歉 | error | 吃零食 | thinking |
-  | 被摸头 | pet | 看书 | reading |
-  | 晚安 | unknown | | |
+  | 摇头 | paused | 贴贴 | drop |
+  | 等你回应 | waiting | 思考 | thinking |
+  | 道歉 | error | 看书 | reading |
+  | 被摸头 | pet | 晚安 | unknown |
 
   表情取决于你在交互工作室里给这些状态设置的 GIF。名称不在表里的标签会被去掉，不会显示出来。
 - **记忆轮数**（0–50，默认 10）：每次请求带上最近几轮对话（一轮是你的一句和她的一句）。轮数越多，每次消耗越多。设为 0 时每句话单独回答。

@@ -253,7 +253,7 @@ class PackageTests(Base):
     def test_the_packages_carry_only_what_they_need(self):
         names={p['id']:p['file'] for p in self.packages}
         from shorekeeper_pet.ext_host import PROFILE
-        self.assertEqual(names['voice'],PROFILE['asset_prefix']+'Ext-voice-1.0.0.zip')
+        self.assertEqual(names['voice'],PROFILE['asset_prefix']+'Ext-voice-'+__import__('json').loads((pathlib.Path(__file__).resolve().parents[1]/'extensions/voice/extension.json').read_text('utf8'))['version']+'.zip')
         with zipfile.ZipFile(self.source/names['voice']) as z: voice=set(z.namelist())
         for need in ('extension.json','pet_ext_voice/extension.py','pet_ext_voice/voice_commands.py','listener/listen.js','listener/engine.js',
                      'listener/mic-capture.exe','listener/vendor/pinyin-pro/LICENSE','docs/voice-commands.md'): self.assertIn(need,voice)

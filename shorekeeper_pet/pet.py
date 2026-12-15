@@ -314,8 +314,16 @@ class Pet(PetRenderer,QWidget):
         r=self.peak_switch_scene_rect(); s=self.scale_factor
         return QRectF(r.x()*s,r.y()*s,r.width()*s,r.height()*s)
 
+    def peak_area(self,local):
+        """Over anything of 峰谷时刻 (the switch, or the mark and countdown beside her), whether or not it takes clicks."""
+        point=QPointF(local)
+        if self.peak_switch_rect().contains(point): return True
+        b=getattr(self,'peak_badge',None)
+        return bool(b) and ((b.isVisible() and b.geometry().contains(point.toPoint())) or (b.countdown.isVisible() and b.countdown.geometry().contains(point.toPoint())))
+
     def peak_quota_hit(self,local):
-        return self.peak_switch_rect().contains(QPointF(local))
+        """Over the switch, and it takes clicks: not while the pet is locked (clicks then go through to what is behind)."""
+        return not self.locked and self.peak_switch_rect().contains(QPointF(local))
 
     def toggle_peak_quota(self):
         self.set_option('peak_badge_quota_view','balance' if self.options['peak_badge_quota_view']=='peak' else 'peak')
@@ -725,7 +733,20 @@ class Pet(PetRenderer,QWidget):
         """She has just tucked herself against the edge: the peek line (贴边探头 in the studio; by default the
         mouse-hover line, with its frequency and cooldown)."""
         if self.fullscreen_guard.hidden or self.controller.owner=='preview': return
-        self.voice.trigger('peek',self.binding('peek'),self.options); self.update_layout()
+        b=self.binding('peek')
+        # 交互工作室 → 贴边探头 chooses the line and its bubble separately: the line with its subtitle bubble, the line
+        # alone (bubble off), or with the line off only the bubble, showing one of its subtitles without sound.
+        if b['audio_enabled']: self.voice.trigger('peek',b,self.options)
+        elif b['bubble_mode']!='off': self.peek_caption(b)
+        self.update_layout()
+
+    def peek_caption(self,b):
+        from .voice_pool import clips_for
+        now=time.monotonic()
+        if now-getattr(self,'peek_caption_at',-1e12)<self.options.get('audio_cooldown',12): return
+        texts=[clip_bubble_text(c) for c in clips_for(b) if c.get('enabled',True) and clip_bubble_text(c)]
+        if not texts: return
+        self.peek_caption_at=now; self.said_text=random.choice(texts); self.said_until=now+4; self.update()
 
     def peak_badge_label(self):
         return '点击关闭峰谷时刻' if self.options['peak_badge'] else '点击显示峰谷时刻'

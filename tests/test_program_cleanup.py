@@ -31,6 +31,16 @@ class PruneTests(unittest.TestCase):
         self.assertTrue((self.root/'assets/imported/画师/合集/a.gif').exists()); self.assertTrue((self.root/'settings.json').exists())
         self.assertEqual(json.loads((self.root/cleanup.REPORT).read_text('utf8'))['freed_bytes'],13000)
 
+    def test_the_downloaded_update_goes_too_once_its_helper_has_exited(self):
+        done=str(uuid.uuid4());running=str(uuid.uuid4());root=str(self.root.resolve())
+        write(self.root/'.update-cache'/done/'program.zip',b'z'*4000)
+        (self.root/'.update-cache'/done/'owner.json').write_text(json.dumps({'root':root,'id':done,'pid':2**31-2}),'utf8')
+        write(self.root/'.update-cache'/running/'program.zip')
+        (self.root/'.update-cache'/running/'owner.json').write_text(json.dumps({'root':root,'id':running,'pid':os.getpid()}),'utf8')
+        result=cleanup.prune(self.root,'1.0.2')
+        self.assertEqual(self.names('.update-cache'),[running])  # one still owned by a running helper stays
+        self.assertIn('.update-cache/'+done,result['removed']);self.assertGreaterEqual(result['freed_bytes'],2*6000+1000+4000)
+
     def test_nothing_is_removed_during_an_update(self):
         for marker in (JOURNAL,cleanup.LOCK):
             path=write(self.root/marker,b'{}')

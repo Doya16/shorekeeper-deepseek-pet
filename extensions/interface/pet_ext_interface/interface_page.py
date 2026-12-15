@@ -28,7 +28,7 @@ class InterfacePage:
         self.state=QLabel(); self.state.setObjectName('settingsLabel'); self.state.setWordWrap(True); page.addRow('状态',self.state)
         doc=QPushButton('查看接口文档'); doc.clicked.connect(lambda:pet.show_doc(DOC)); page.addRow(doc)
         examples=QPushButton('打开示例程序所在文件夹'); examples.clicked.connect(lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(EXAMPLES)))); page.addRow(examples)
-        example_note=QLabel('示例程序在 tools\\examples（Python 3，只用标准库）：pet_api_client.py 是可以直接复用的连接代码；echo_bridge.py 把你对她说的话原样回复，用来确认接口已经连通；'
+        example_note=QLabel('示例程序在功能包的 examples 文件夹（Python 3，只用标准库）：pet_api_client.py 是可以直接复用的连接代码；echo_bridge.py 把你对她说的话原样回复，用来确认接口已经连通；'
                             'say.py 用一行命令让她说话，适合放进 Claude Code 的 hook。')
         example_note.setWordWrap(True); page.addRow(example_note)
 

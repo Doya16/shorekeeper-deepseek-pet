@@ -42,7 +42,7 @@ class VoicePage:
 
         page.section('唤醒词与指令表')
         self.wake=QLineEdit(); self.wake.setPlaceholderText(PROFILE['wake_hint']); self.wake.editingFinished.connect(self.save_wake); page.addRow('唤醒词',self.wake)
-        wake_note=QLabel('多个唤醒词用顿号或逗号分隔。匹配时按拼音比较，识别结果中的同音字（如「爱米斯」「艾迷斯」）也能匹配。'); wake_note.setWordWrap(True); page.addRow(wake_note)
+        wake_note=QLabel('多个唤醒词用顿号或逗号分隔。匹配时按拼音比较，识别结果中的同音字也能匹配（例如把「摸摸头」识别成「磨磨头」时）。'); wake_note.setWordWrap(True); page.addRow(wake_note)
         self.require=QCheckBox('必须以唤醒词开头（推荐，可以减少误触发）'); self.require.toggled.connect(lambda v:self.save(require_wake_word=v)); page.addRow(self.require)
         self.table=QTableWidget(0,2); self.table.setHorizontalHeaderLabels(['短语（用顿号或逗号分隔）','动作'])
         self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch); self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents)

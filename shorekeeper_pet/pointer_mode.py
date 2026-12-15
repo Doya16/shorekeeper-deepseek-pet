@@ -33,8 +33,12 @@ class PointerMode:
         if not hasattr(p,'pet_rect'): return
         local=p.mapFromGlobal(QCursor.pos())
         p.update_quota_cursor(local)
-        over=p.pet_rect.contains(local/p.scale_factor) or p.quota_hit_rect().contains(local) or p.peak_quota_hit(local)
-        self.avatar_opacity=1-p.options['locked_hover_transparency']/100 if p.locked and over else 1.0
+        over=p.pet_rect.contains(local/p.scale_factor) or p.quota_hit_rect().contains(local) or p.peak_area(local)
+        opacity=1-p.options['locked_hover_transparency']/100 if p.locked and over else 1.0
+        if opacity!=self.avatar_opacity:
+            # 峰谷时刻's mark and countdown are widgets of their own: they fade with her.
+            self.avatar_opacity=opacity; p.update()
+            if hasattr(p,'peak_badge'): p.peak_badge.update(); p.peak_badge.countdown.update()
         # The lock and quota remain usable. Preserve a control's mouse grab while
         # pressed, so dragging out cancels the click instead of clicking behind it.
         control=(p.lock_button.isVisible() and p.lock_button.geometry().contains(local)) or p.quota_hit_rect().contains(local) or p.peak_quota_hit(local)

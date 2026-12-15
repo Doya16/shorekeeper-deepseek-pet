@@ -1,6 +1,7 @@
 {
   "id": "interface",
   "name": "外部程序接口",
-  "version": "1.0.0",
-  "host_api": 1
+  "version": "1.0.1",
+  "host_api": 1,
+  "notes": "设置页对示例程序位置的说明更正为功能包的 examples 文件夹。"
 }

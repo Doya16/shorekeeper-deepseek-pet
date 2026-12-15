@@ -128,7 +128,7 @@ class PeakBadge(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        o=self.pet.options
+        o=self.pet.options; p.setOpacity(self.pet.pointer_mode.avatar_opacity)  # fades with her while locked
         paint_mark(p,QPointF(self.width()/2,self.height()/2),self.width(),self.colour(),o['peak_badge_style'],self.peak(),o.get('font_family'))
         p.end()
 
@@ -161,6 +161,7 @@ class PeakCountdown(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        p.setOpacity(self.badge.pet.pointer_mode.avatar_opacity)  # fades with her while locked
         paint_countdown(p,QRectF(self.rect()),self.font(),countdown_text(self.badge.seconds()),self.badge.countdown_colour())
         p.end()
 

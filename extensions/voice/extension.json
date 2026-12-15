@@ -1,6 +1,7 @@
 {
   "id": "voice",
   "name": "语音指令",
-  "version": "1.0.0",
-  "host_api": 1
+  "version": "1.0.1",
+  "host_api": 1,
+  "notes": "设置页的唤醒词说明改用与角色名无关的示例。"
 }

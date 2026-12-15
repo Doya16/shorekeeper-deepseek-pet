@@ -23,6 +23,9 @@ class CardPreview(QWidget):
         self.setFixedSize(*SIZE);self.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
         self.setAccessibleName('效果预览');self.setToolTip('按当前设置循环演示的效果预览，不会改动桌宠')
         self.timer=QTimer(self);self.timer.setInterval(FPS_MS);self.timer.timeout.connect(self.update)
+        # 峰谷时刻 beside the pet: the mark (and the countdown once unbound) can be dragged here to place it.
+        self.dragging=None;self.moved=lambda key,value:self.pet.set_option(key,value)
+        if mode=='peak':self.setMouseTracking(True)
 
     def showEvent(self,event):
         self.clock.start();self.timer.start();super().showEvent(event)
@@ -131,17 +134,60 @@ class CardPreview(QWidget):
             p.setFont(f);p.setPen(colour.darker(135) if view else QColor('#204e7d'))
             p.drawText(inner,Qt.AlignmentFlag.AlignCenter,QFontMetricsF(f).elidedText(text,Qt.TextElideMode.ElideRight,inner.width()));p.restore()
             self.caption(p,'余额框 · 点左边的箭头切换' if not view else ('高峰时段' if peak else '谷时（价格减半）'));return
+        box,centre,side,spot,f=self.peak_spots()
+        paint_mark(p,centre,side,colour,o['peak_badge_style'],peak,o.get('font_family'))
+        if spot is not None:
+            own=colour if o['peak_countdown_follow'] else QColor(o['peak_countdown_color'])
+            paint_countdown(p,spot,f,countdown_text(seconds),own)
+        self.caption(p,('高峰时段' if peak else '谷时（价格减半）')+' · 可拖动调整位置')
+
+    def peak_spots(self):
+        """Where the preview draws 峰谷时刻 beside her: (her box, the mark's centre, its size, the countdown's
+        rectangle or None, the countdown font). Shared by drawing and dragging."""
+        from .peak_badge import extent,BASE_PET
+        o=self.pet.options;box=self.pet_box(118,bottom=self.height()-46)
         side=extent(o['peak_badge_size']*box.width()/BASE_PET,o['peak_badge_style'])
         centre=QPointF(box.left()+box.width()*o['peak_badge_x']/100,box.top()+box.height()*o['peak_badge_y']/100)
-        paint_mark(p,centre,side,colour,o['peak_badge_style'],peak,o.get('font_family'))
-        if o['peak_countdown']:
-            f=QFont(o.get('font_family') or 'Microsoft YaHei');f.setPixelSize(max(6,round(o['peak_countdown_size']*box.width()/BASE_PET)));f.setBold(True)
-            metrics=QFontMetricsF(f);w=metrics.horizontalAdvance('000h00m00s')+8;h=metrics.height()+4
-            if o['peak_countdown_bound']:cx,top=centre.x(),centre.y()+side/2-h*.15
-            else:cx,top=box.left()+box.width()*o['peak_countdown_x']/100,box.top()+box.height()*o['peak_countdown_y']/100-h/2
-            own=colour if o['peak_countdown_follow'] else QColor(o['peak_countdown_color'])
-            paint_countdown(p,QRectF(max(2,min(self.width()-w-2,cx-w/2)),top,w,h),f,countdown_text(seconds),own)
-        self.caption(p,'高峰时段' if peak else '谷时（价格减半）')
+        f=QFont(o.get('font_family') or 'Microsoft YaHei');f.setPixelSize(max(6,round(o['peak_countdown_size']*box.width()/BASE_PET)));f.setBold(True)
+        if not o['peak_countdown']:return box,centre,side,None,f
+        metrics=QFontMetricsF(f);w=metrics.horizontalAdvance('000h00m00s')+8;h=metrics.height()+4
+        if o['peak_countdown_bound']:cx,top=centre.x(),centre.y()+side/2-h*.15
+        else:cx,top=box.left()+box.width()*o['peak_countdown_x']/100,box.top()+box.height()*o['peak_countdown_y']/100-h/2
+        return box,centre,side,QRectF(max(2,min(self.width()-w-2,cx-w/2)),top,w,h),f
+
+    def peak_draggable(self):
+        o=self.pet.options;return self.mode=='peak' and o['peak_badge'] and o['peak_badge_place']=='pet'
+
+    def peak_target(self,pos):
+        """What a press at pos would move: 'countdown' (only once unbound), 'badge', or None."""
+        if not self.peak_draggable():return None
+        box,centre,side,spot,_=self.peak_spots();o=self.pet.options
+        if spot is not None and not o['peak_countdown_bound'] and spot.contains(pos):return 'countdown'
+        grab=max(side,14)/2
+        if abs(pos.x()-centre.x())<=grab and abs(pos.y()-centre.y())<=grab:return 'badge'
+        return None
+
+    def mousePressEvent(self,event):
+        target=self.peak_target(event.position()) if event.button()==Qt.MouseButton.LeftButton else None
+        if target is None:return super().mousePressEvent(event)
+        self.dragging=target;self.setCursor(Qt.CursorShape.ClosedHandCursor);event.accept()
+
+    def mouseMoveEvent(self,event):
+        if self.dragging:
+            box=self.peak_spots()[0];pos=event.position()
+            x=round(max(0,min(100,(pos.x()-box.left())/box.width()*100)));y=round(max(0,min(100,(pos.y()-box.top())/box.height()*100)))
+            keys=('peak_badge_x','peak_badge_y') if self.dragging=='badge' else ('peak_countdown_x','peak_countdown_y')
+            if self.pet.options[keys[0]]!=x:self.moved(keys[0],x)
+            if self.pet.options[keys[1]]!=y:self.moved(keys[1],y)
+            self.update();event.accept();return
+        over=self.peak_target(event.position()) is not None
+        self.setCursor(Qt.CursorShape.OpenHandCursor if over else Qt.CursorShape.ArrowCursor)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self,event):
+        if self.dragging:
+            self.dragging=None;self.setCursor(Qt.CursorShape.OpenHandCursor);event.accept();return
+        super().mouseReleaseEvent(event)
 
     def draw_fonts(self,p,ms):
         self.desk(p);o=self.pet.options;box=self.pet_box(104,bottom=self.height()-44,center=70)

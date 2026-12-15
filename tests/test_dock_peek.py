@@ -146,6 +146,16 @@ class PetTests(unittest.TestCase):
             p.voice.selected_state='done';self.assertTrue(d.busy())
         finally:p.voice.busy=False;p.voice.selected_state=None
 
+    def test_tucking_says_the_line_and_shows_the_bubble_each_as_chosen(self):
+        p=self.pet;calls=[];p.voice.trigger=lambda state,binding,options,**kw:calls.append(state) or True
+        clip=dict(file='a.wav',bubble_text='藏好啦',enabled=True)
+        p.set_binding('peek',audio_clips=[clip],audio_enabled=False,bubble_mode='audio')
+        self.tuck_right();self.assertNotIn('peek',calls);self.assertEqual(p.said_text,'藏好啦')  # no sound, only the bubble
+        self.assertTrue(p.edge_dock.tucked)  # the bubble does not bring her out
+        p.said_text='';p.peek_caption_at=-1e12;calls.clear();p.set_binding('peek',bubble_mode='off');p.on_tucked()
+        self.assertEqual((calls,p.said_text),([],''))  # neither
+        p.set_binding('peek',audio_enabled=True);p.on_tucked();self.assertEqual(calls,['peek']);self.assertEqual(p.said_text,'')
+
     def test_previewing_the_peek_voice_from_the_studio_works(self):
         p=self.pet;p.preview_binding('peek');self.assertEqual(p.state,'peek');p.bubble_text()
 
@@ -235,6 +245,42 @@ class PeakBadgeTests(unittest.TestCase):
         from PySide6.QtGui import QHelpEvent
         event=QHelpEvent(QEvent.Type.ToolTip,centre.toPoint(),p.mapToGlobal(centre.toPoint()))
         self.assertTrue(p.event(event));self.assertTrue(b.tip_shown)
+
+    def test_locked_the_mark_and_countdown_fade_with_her(self):
+        p=self.pet;b=p.peak_badge;c=b.countdown;self.assertTrue(b.isVisible() and c.isVisible());b.seconds=lambda:3600  # a still countdown
+        alpha=lambda w:sum(w.grab().toImage().pixelColor(x,y).alpha() for y in range(w.height()) for x in range(w.width()))
+        solid=(alpha(b),alpha(c))
+        p.set_option('interaction_locked',True)
+        with patch('shorekeeper_pet.pointer_mode.QCursor.pos',return_value=p.mapToGlobal(b.geometry().center())):p.pointer_mode.refresh()
+        self.assertAlmostEqual(p.pointer_mode.avatar_opacity,1-p.options['locked_hover_transparency']/100)  # over the mark counts as over her
+        self.assertLess(alpha(b),solid[0]*.8);self.assertLess(alpha(c),solid[1]*.8)
+        with patch('shorekeeper_pet.pointer_mode.QCursor.pos',return_value=p.mapToGlobal(QPoint(-50,-50))):p.pointer_mode.refresh()
+        self.assertEqual(p.pointer_mode.avatar_opacity,1.0);self.assertEqual((alpha(b),alpha(c)),solid)
+        p.set_option('interaction_locked',False)
+
+    def test_locked_the_switch_takes_no_clicks(self):
+        p=self.pet;p.set_option('peak_badge_place','quota');mark=p.peak_switch_rect().center()
+        self.assertTrue(p.peak_quota_hit(mark))
+        p.set_option('interaction_locked',True);self.assertFalse(p.peak_quota_hit(mark));self.assertFalse(p.peak_badge.hit(mark))
+        for kind,buttons in ((QEvent.Type.MouseButtonPress,Qt.MouseButton.LeftButton),(QEvent.Type.MouseButtonRelease,Qt.MouseButton.NoButton)):
+            e=QMouseEvent(kind,mark,mark+QPointF(p.pos()),Qt.MouseButton.LeftButton,buttons,Qt.KeyboardModifier.NoModifier)
+            (p.mousePressEvent if kind==QEvent.Type.MouseButtonPress else p.mouseReleaseEvent)(e)
+        self.assertEqual(p.options['peak_badge_quota_view'],'balance')
+        p.update_quota_cursor(mark.toPoint());self.assertNotEqual(p.cursor().shape(),Qt.CursorShape.PointingHandCursor)
+        p.set_option('interaction_locked',False)
+
+    def test_the_settings_preview_places_the_mark_and_an_unbound_countdown_by_dragging(self):
+        from importlib import import_module
+        view=import_module(module.__package__+'.previews').CardPreview(self.pet,'peak');p=self.pet
+        def drag(start,end):
+            for kind,at,buttons in ((QEvent.Type.MouseButtonPress,start,Qt.MouseButton.LeftButton),(QEvent.Type.MouseMove,end,Qt.MouseButton.LeftButton),(QEvent.Type.MouseButtonRelease,end,Qt.MouseButton.NoButton)):
+                e=QMouseEvent(kind,at,at,Qt.MouseButton.LeftButton if kind!=QEvent.Type.MouseMove else Qt.MouseButton.NoButton,buttons,Qt.KeyboardModifier.NoModifier)
+                {QEvent.Type.MouseButtonPress:view.mousePressEvent,QEvent.Type.MouseMove:view.mouseMoveEvent,QEvent.Type.MouseButtonRelease:view.mouseReleaseEvent}[kind](e)
+        box,centre,*_=view.peak_spots();target=QPointF(box.left()+box.width()*.7,box.top()+box.height()*.3)
+        drag(centre,target);self.assertEqual((p.options['peak_badge_x'],p.options['peak_badge_y']),(70,30))
+        p.set_option('peak_countdown_bound',False);spot=view.peak_spots()[3];end=QPointF(box.left()+box.width()*.5,box.bottom())
+        drag(spot.center(),end);self.assertEqual((p.options['peak_countdown_x'],p.options['peak_countdown_y']),(50,100))
+        p.set_option('peak_badge_place','quota');x=p.options['peak_badge_x'];drag(centre,target);self.assertEqual(p.options['peak_badge_x'],x)  # nothing to drag there
 
     def test_in_the_balance_box_a_click_on_the_mark_switches_the_view(self):
         p=self.pet;b=p.peak_badge;p.set_option('peak_badge_place','quota')

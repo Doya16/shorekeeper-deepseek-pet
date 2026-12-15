@@ -1,6 +1,7 @@
 {
   "id": "chat_model",
   "name": "对话模型",
-  "version": "1.0.0",
-  "host_api": 1
+  "version": "1.0.1",
+  "host_api": 1,
+  "notes": "开发文档中的动作表改为与当前角色一致。"
 }
