@@ -126,7 +126,10 @@ class CenterTests(Base):
             self.assertEqual(c.title.text(),ext['name']); self.assertFalse(c.install_button.isHidden()); self.assertTrue(c.enable.isHidden())
             self.assertIsNone(c.settings_page())  # settings come with the package
             self.assertIn('安装后',c.settings_stack.currentWidget().text())
-            intro=(module.ROOT/'docs'/ext['intro']).read_text('utf8'); self.assertIn(intro.splitlines()[0][2:],c.intro.toPlainText())
+            # The intro lives in the program package, so a one-click update (program files only) carries it.
+            name=f"{module.__package__}/extension_docs/{ext['intro']}"
+            self.assertTrue(__import__(module.__package__+'.update_package',fromlist=['x']).program_file(name),name)
+            intro=(module.ROOT/name).read_text('utf8'); self.assertIn(intro.splitlines()[0][2:],c.intro.toPlainText())
             self.assertFalse([w for w in METAPHORS if w in intro],ext['intro'])
             self.assertIn('安装后在这里阅读',c.dev.toPlainText()); self.assertIn(f"extensions/{ext['id']}/docs/",c.dev.toPlainText())
             self.assertIn('演示视频还在制作中',c.demo_text.text()); self.assertFalse(c.demo_button.isVisible())

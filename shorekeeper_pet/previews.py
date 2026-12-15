@@ -110,7 +110,7 @@ class CardPreview(QWidget):
         # Her idle art with the mark as the settings put it: peak for the first half of the loop, off-peak after.
         # Beside her: the mark and its countdown. In the balance box: the mark at its left end, the box showing the
         # balance first and then the countdown, as a click on the mark switches it.
-        from .peak_badge import paint_mark,paint_countdown,extent,countdown_text,quota_text,BASE_PET
+        from .peak_badge import paint_mark,paint_swap,fit_font,paint_countdown,extent,countdown_text,quota_text,BASE_PET
         self.desk(p);o=self.pet.options;box=self.pet_box(118,bottom=self.height()-46);self.draw_art(p,box,'idle',ms)
         peak=ms<LOOPS['peak']/2;colour=QColor(o['peak_badge_peak_color'] if peak else o['peak_badge_valley_color']);left=(LOOPS['peak']/2-ms%(LOOPS['peak']/2))/1000
         seconds=int(3600+1800+left)
@@ -119,14 +119,18 @@ class CardPreview(QWidget):
             f=font(o['font_family'],max(7,round(o['quota_font_size']*SCALE)));metrics=QFontMetricsF(f)
             view=ms%(LOOPS['peak']/2)>=LOOPS['peak']/4
             text=quota_text(peak,seconds) if view else self.pet.quota_label(compact=True)
-            zone=metrics.height()+12;width=min(self.width()-16,metrics.horizontalAdvance(quota_text(True,99999))+zone+16);height=metrics.height()+10
+            # The same box as the balance (its width from the balance text); the switch sits outside it, at its left.
+            height=metrics.height()+10;side=height*.82;gap=height*.12
+            full=QFontMetricsF(font(o['font_family'],o['quota_font_size'])).horizontalAdvance(self.pet.quota_label(compact=True))
+            width=min(self.width()-16-2*(side+gap),min(230,max(146,full+28))*SCALE)
             bar=QRectF((self.width()-width)/2,box.bottom()+2,width,height)
             p.save();p.setPen(QPen(QUOTA_EDGE,1.2));p.setBrush(QUOTA_FILL);p.drawRoundedRect(bar,6,6)
-            side=extent(min(zone*.42,o['peak_badge_size']*.6),o['peak_badge_style'])
-            paint_mark(p,QPointF(bar.left()+zone*.55,bar.center().y()),side,colour,o['peak_badge_style'],peak,o.get('font_family'))
+            paint_swap(p,QPointF(bar.left()-gap-side/2,bar.center().y()),side,colour)
+            inner=QRectF(bar.left()+4,bar.top(),bar.width()-8,bar.height())
+            if view: f=fit_font(f,text,inner.width(),smallest=5)
             p.setFont(f);p.setPen(colour.darker(135) if view else QColor('#204e7d'))
-            p.drawText(QRectF(bar.left()+zone,bar.top(),bar.width()-zone-6,bar.height()),Qt.AlignmentFlag.AlignCenter,text);p.restore()
-            self.caption(p,'余额框 · 点击点或字切换' if not view else ('高峰时段' if peak else '谷时（价格减半）'));return
+            p.drawText(inner,Qt.AlignmentFlag.AlignCenter,QFontMetricsF(f).elidedText(text,Qt.TextElideMode.ElideRight,inner.width()));p.restore()
+            self.caption(p,'余额框 · 点左边的箭头切换' if not view else ('高峰时段' if peak else '谷时（价格减半）'));return
         side=extent(o['peak_badge_size']*box.width()/BASE_PET,o['peak_badge_style'])
         centre=QPointF(box.left()+box.width()*o['peak_badge_x']/100,box.top()+box.height()*o['peak_badge_y']/100)
         paint_mark(p,centre,side,colour,o['peak_badge_style'],peak,o.get('font_family'))

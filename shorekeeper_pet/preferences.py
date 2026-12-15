@@ -195,9 +195,11 @@ class Preferences(QDialog):
         bound=QCheckBox('跟随点或字一起移动（在它正下方）'); bound.toggled.connect(lambda value:self.change('peak_countdown_bound',value)); self.controls['peak_countdown_bound']=bound; page.addRow(bound)
         page.addRow('倒计时横向',self.spin('peak_countdown_x',0,100,' %')); page.addRow('倒计时纵向',self.spin('peak_countdown_y',0,100,' %'))
         self.peak_now=QLabel(); self.peak_now.setWordWrap(True); page.addRow('现在',self.peak_now)
+        self.peak_clock=QTimer(self); self.peak_clock.setInterval(1000); self.peak_clock.timeout.connect(self.tick_peak)
         note=QLabel('按 DeepSeek 官方价格页的规则：北京时间周一至周五 9:00–12:00、14:00–18:00 为高峰时段，其余时间（含周末和法定节假日全天）为谷时，价格是高峰的一半。'
                     '位置是相对桌宠形象方框的百分比：横向 0% 为最左、100% 为最右，纵向 0% 为最上、100% 为最下。'
-                    '显示在余额框左侧时，点击那个点或字，可以在余额和峰谷倒计时之间切换。鼠标停在上面会显示说明。右键桌宠也可以显示或关闭。')
+                    '默认显示在余额框左侧：左边的循环箭头红色表示高峰、绿色表示谷时，点击它，余额框在算力余额和「峰谷状态 + 切换倒计时」之间切换。'
+                    '选「桌宠旁」时改为桌宠旁的圆点或「峰」「谷」字，下方带倒计时，样式、大小和位置在上面调整。鼠标停在上面会显示说明，右键桌宠可以显示或关闭。')
         note.setWordWrap(True); page.addRow(note)
     def reset_peak_place(self):
         from .appearance import DEFAULTS
@@ -217,6 +219,14 @@ class Preferences(QDialog):
         from .appearance import DEFAULTS
         for key in ('peak_badge_peak_color','peak_badge_valley_color','peak_countdown_color','peak_countdown_follow'): self.change(key,DEFAULTS[key])
         self.refresh_controls()
+    def tick_peak(self):
+        if not self.isVisible(): self.peak_clock.stop(); return
+        self.paint_peak_now()
+    def paint_peak_now(self):
+        from . import peak_hours
+        from .peak_badge import countdown_text,remaining
+        info=peak_hours.status(); text=peak_hours.describe(info)+f'（还有 {countdown_text(remaining(info))}）'
+        if self.peak_now.text()!=text: self.peak_now.setText(text)
     def paint_peak_buttons(self):
         from . import peak_hours
         from .peak_badge import countdown_text,remaining
@@ -226,11 +236,11 @@ class Preferences(QDialog):
             button.setText(f'{label} {colour.upper()}'); button.setStyleSheet(f'QPushButton{{border-left:16px solid {colour};padding-left:8px;}}')
         own=o['peak_countdown_color']
         self.countdown_color_button.setText('倒计时颜色 '+own.upper()); self.countdown_color_button.setStyleSheet(f'QPushButton{{border-left:16px solid {own};padding-left:8px;}}')
-        info=peak_hours.status(); self.peak_now.setText(peak_hours.describe(info)+f'（还有 {countdown_text(remaining(info))}）')
+        self.paint_peak_now()
         # Controls that do nothing in the current choice are greyed out.
         on=o['peak_badge']; beside=on and o['peak_badge_place']=='pet'; countdown=beside and o['peak_countdown']
-        for key in ('peak_badge_place','peak_badge_style','peak_badge_size'): self.controls[key].setEnabled(on)
-        for key in ('peak_badge_x','peak_badge_y'): self.controls[key].setEnabled(beside)
+        self.controls['peak_badge_place'].setEnabled(on)
+        for key in ('peak_badge_style','peak_badge_size','peak_badge_x','peak_badge_y'): self.controls[key].setEnabled(beside)
         self.peak_reset.setEnabled(beside); self.controls['peak_countdown'].setEnabled(beside)
         for key in ('peak_countdown_size','peak_countdown_follow','peak_countdown_bound'): self.controls[key].setEnabled(countdown)
         self.countdown_color_button.setEnabled(countdown and not o['peak_countdown_follow'])
@@ -322,6 +332,7 @@ class Preferences(QDialog):
         self.refresh_threads(); self.size_control.refresh(); self.editor.update_timing(); self.paint_color_buttons(); self.paint_peak_buttons()
         self.order.set_state(self.pet.options['turn_cost_order'].split(','),{k:self.pet.options['turn_cost_show_'+k] for k in ('cost','time')})
         self.connection_status.setText('当前数据目录：'+str(self.pet.monitor.home)); self.loading=False
+        self.paint_peak_buttons(); self.peak_clock.start()
         self.extensions.refresh_pages(); self.extensions.refresh()
         for combo in self.findChildren(QComboBox):widen(combo)
     def refresh_threads(self):

@@ -38,19 +38,16 @@ class PetRenderer:
         self.quota_pet_factor=size/230
         metrics=QFontMetrics(self.quota_font)
         bar_height=max(39,metrics.height()+18)*self.quota_pet_factor
-        text_width=metrics.horizontalAdvance(self.quota_label(compact=True))
-        if hasattr(self,'peak_badge') and self.peak_in_quota():
-            # Room for the mark at the left, and for either view of the box, so switching does not resize it.
-            from .peak_badge import quota_text
-            text_width=max(text_width,metrics.horizontalAdvance(quota_text(True,999999)))+max(39,metrics.height()+18)*.9
-        bar_width=min(300,max(146,text_width+28))*self.quota_pet_factor
+        # The balance box keeps its own size; 峰谷时刻's switch sits outside it, at its left (peak_switch_scene_rect).
+        bar_width=min(230,max(146,metrics.horizontalAdvance(self.quota_label(compact=True))+28))*self.quota_pet_factor
         fit_height=size+bar_height+14 if opts['show_quota'] else size+8
         self.scale_factor=fitted_scale(self.requested_scale,size+8,fit_height,area.width(),area.height())
         self.quota_base_width=bar_width; self.quota_base_height=bar_height
         self.quota_display_scale=min(opts['quota_scale'],(area.width()/self.scale_factor-8)/bar_width,(area.height()/self.scale_factor-size-14)/bar_height)
         self.quota_display_scale=max(.1,self.quota_display_scale)
         bar_width*=self.quota_display_scale; bar_height*=self.quota_display_scale
-        width=max(size,bar_width if opts['show_quota'] else 0)+8; self.scene_width=width
+        switch=self.peak_switch_room(bar_height) if opts['show_quota'] else 0  # on both sides, so the box stays centred
+        width=max(size,bar_width+2*switch if opts['show_quota'] else 0)+8; self.scene_width=width
         self.pet_rect=QRectF((width-size)/2,4,size,size)
         # The typing bar (chat_input.py), while open, takes the quota box's place: right under her without the box,
         # otherwise under or above it as chosen in 设置 → 拓展功能 → 打字输入框.
@@ -152,15 +149,16 @@ class PetRenderer:
             remaining=100
             p.setBrush(QColor(fill)); p.drawRoundedRect(QRectF(track.left(),track.top(),track.width()*max(0,min(100,remaining))/100,track.height()),2,2)
         p.setFont(self.quota_font); p.setPen(QColor('#744d13' if low else '#204e7d'))
-        text_box=QRectF(bar.left()+9,bar.top()+3,bar.width()-18,bar.height()-14)
-        if hasattr(self,'peak_badge') and self.peak_in_quota():
-            from .peak_badge import paint_mark,extent
-            zone=self.peak_quota_zone(); o=self.options; peak=self.peak_badge.peak()
-            size=min(zone*.42,o['peak_badge_size']*1.1); centre=QPointF(bar.left()+zone*.55,text_box.center().y())
-            paint_mark(p,centre,extent(size,o['peak_badge_style']),self.peak_badge.colour(peak),o['peak_badge_style'],peak,o.get('font_family'))
-            text_box=QRectF(bar.left()+zone,text_box.top(),bar.width()-zone-9,text_box.height())
-            p.setFont(self.quota_font); p.setPen(QColor('#744d13' if low else '#204e7d'))
-            if self.peak_quota_view(): p.setPen(self.peak_badge.colour(peak).darker(135))
-        label=QFontMetrics(self.quota_font).elidedText(self.quota_display_label(),Qt.TextElideMode.ElideRight,round(text_box.width()))
+        text_box=QRectF(bar.left()+9,bar.top()+3,bar.width()-18,bar.height()-14); text_font=self.quota_font
+        if hasattr(self,'peak_badge') and self.peak_quota_view():
+            # The countdown view uses the same box: the text shrinks to fit rather than the box growing.
+            from .peak_badge import fit_font
+            text_font=fit_font(self.quota_font,self.quota_display_label(),text_box.width()); p.setFont(text_font)
+            p.setPen(self.peak_badge.colour(self.peak_badge.peak()).darker(135))
+        label=QFontMetrics(text_font).elidedText(self.quota_display_label(),Qt.TextElideMode.ElideRight,round(text_box.width()))
         p.drawText(text_box,Qt.AlignmentFlag.AlignCenter,label)
-        paint_grips(p,bar,self.scale_factor*quota_scale); p.restore(); p.end()
+        paint_grips(p,bar,self.scale_factor*quota_scale); p.restore()
+        if hasattr(self,'peak_badge') and self.peak_in_quota():
+            from .peak_badge import paint_swap
+            switch=self.peak_switch_scene_rect(); paint_swap(p,switch.center(),switch.width(),self.peak_badge.colour(self.peak_badge.peak()))
+        p.end()

@@ -256,6 +256,11 @@ class SettingsControlsTests(unittest.TestCase):
 
     def test_lock_transparency_changes_pixels_and_survives_export(self):
         p=self.pet;p.open_preferences('桌面与声音');spin=p.preferences.controls['lock_button_transparency']
+        # 峰谷时刻 shows its state as soon as the window opens (default place: the balance box), without touching a setting.
+        d=p.preferences;self.assertEqual(p.options['peak_badge_place'],'quota');self.assertTrue(d.peak_now.text())
+        button,_=d.peak_color_buttons['peak_badge_peak_color'];self.assertIn(p.options['peak_badge_peak_color'].upper(),button.text())
+        self.assertFalse(d.controls['peak_badge_style'].isEnabled());self.assertFalse(d.controls['peak_countdown'].isEnabled())
+        self.assertTrue(d.controls['peak_badge_place'].isEnabled())
         spin.setValue(0);solid=p.lock_button.grab().toImage()
         spin.setValue(80);faint=p.lock_button.grab().toImage()
         solid_alpha=sum(solid.pixelColor(x,y).alpha() for y in range(solid.height()) for x in range(solid.width()))
@@ -289,7 +294,7 @@ class SettingsControlsTests(unittest.TestCase):
             p.set_option('interaction_locked',locked)
             rect=p.quota_hit_rect()
             for point,shape in ((rect.center(),Qt.CursorShape.PointingHandCursor),
-                (QPointF(rect.right(),rect.center().y()),Qt.CursorShape.PointingHandCursor if locked else Qt.CursorShape.SizeHorCursor),
+                (QPointF(rect.right()-1,rect.center().y()),Qt.CursorShape.PointingHandCursor if locked else Qt.CursorShape.SizeHorCursor),
                 (p.pet_rect.center()*p.scale_factor,Qt.CursorShape.ArrowCursor)):
                 self.mouse(p,QEvent.Type.MouseMove,point,button=Qt.MouseButton.NoButton)
                 self.assertEqual(p.cursor().shape(),shape)

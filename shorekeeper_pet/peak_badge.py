@@ -9,16 +9,18 @@ Where it shows (peak_badge_place):
 Clicks on the mark beside the pet pass through to the pet. Hovering any of them shows the tooltip (tooltip_html).
 The schedule is in peak_hours.py.
 """
-import time
+import math,time
 from PySide6.QtCore import Qt,QRectF,QPointF,QTimer
 from PySide6.QtGui import QPainter,QColor,QRadialGradient,QPainterPath,QPen,QFont,QFontMetricsF
 from PySide6.QtWidgets import QWidget,QToolTip
 from . import peak_hours
 
 STYLES={'dot':'泛光圆点','text':'文字「峰」「谷」'}
-PLACES={'pet':'桌宠旁','quota':'余额框左侧'}
+PLACES={'quota':'余额框左侧（点击切换）','pet':'桌宠旁'}
 TEXT={True:'峰',False:'谷'}
 BASE_PET=230  # sizes are given for the default pet size and scale with it
+MIN_MARK=10   # never smaller than this (pixels), however small the pet or its zoom
+MIN_COUNTDOWN=12
 
 
 def remaining(info,now=None):
@@ -45,7 +47,7 @@ def tooltip_html(peak,seconds):
 
 def quota_text(peak,seconds):
     """What the balance box shows when switched to the peak/off-peak view."""
-    return f"{'高峰' if peak else '谷时'} · {countdown_text(seconds)}后{'转谷时' if peak else '转高峰'}"
+    return f"{'峰' if peak else '谷'} · {countdown_text(seconds)}"
 
 
 class PeakBadge(QWidget):
@@ -73,7 +75,8 @@ class PeakBadge(QWidget):
         if before!=self.peak() or self.isVisible(): self.update()
         if self.countdown.isVisible(): self.countdown.update()
         o=self.pet.options
-        if o['peak_badge'] and o['peak_badge_place']=='quota' and o['peak_badge_quota_view']=='peak': self.pet.update()
+        if o['peak_badge'] and o['peak_badge_place']=='quota' and (o['peak_badge_quota_view']=='peak' or before!=self.peak()):
+            self.pet.update()  # the countdown each second; the switch's colour when the state changes
         self.follow_tooltip()
 
     def preview_other(self,seconds=5.0):
@@ -92,8 +95,8 @@ class PeakBadge(QWidget):
     def side(self):
         """Width and height of the widget in pixels (the glow needs room around the mark)."""
         p=self.pet; o=p.options
-        size=o['peak_badge_size']*o['pet_size']/BASE_PET*p.scale_factor
-        return max(8,round(extent(size,o['peak_badge_style'])))
+        size=max(MIN_MARK,o['peak_badge_size']*o['pet_size']/BASE_PET*p.scale_factor)
+        return round(extent(size,o['peak_badge_style']))
 
     def position_on_pet(self):
         p=self.pet; o=p.options
@@ -141,7 +144,7 @@ class PeakCountdown(QWidget):
 
     def font(self):
         p=self.pet; o=p.options
-        f=QFont(o.get('font_family') or 'Microsoft YaHei'); f.setPixelSize(max(6,round(o['peak_countdown_size']*o['pet_size']/BASE_PET*p.scale_factor))); f.setBold(True)
+        f=QFont(o.get('font_family') or 'Microsoft YaHei'); f.setPixelSize(max(MIN_COUNTDOWN,round(o['peak_countdown_size']*o['pet_size']/BASE_PET*p.scale_factor))); f.setBold(True)
         return f
 
     def place(self,under):
@@ -174,6 +177,34 @@ def paint_countdown(p,rect,font,text,colour):
 def extent(size,style):
     """Width and height of the area a mark of this size needs, glow included."""
     return size*(2.6 if style=='dot' else 2.4)
+
+
+def fit_font(base,text,width,smallest=8):
+    """A copy of `base`, made smaller until `text` fits in `width` pixels (never below `smallest`)."""
+    f=QFont(base); pixel=f.pixelSize()>0; size=f.pixelSize() if pixel else f.pointSizeF()
+    while size>smallest and QFontMetricsF(f).horizontalAdvance(text)>width:
+        size-=.5
+        if pixel: f.setPixelSize(max(1,round(size)))
+        else: f.setPointSizeF(size)
+    return f
+
+
+def paint_swap(p,centre,side,colour):
+    """The switch at the left of the balance box: two arrows chasing each other round a circle, in the state's
+    colour, on a faint disc so it reads as a button (also drawn by the settings preview)."""
+    colour=QColor(colour); r=side*.3; width=max(1.6,side*.1); head=side*.17
+    p.save(); p.setPen(Qt.PenStyle.NoPen); disc=QColor(colour); disc.setAlpha(34); p.setBrush(disc)
+    p.drawEllipse(centre,side*.48,side*.48)
+    p.setPen(QPen(colour,width,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin)); p.setBrush(Qt.BrushStyle.NoBrush)
+    rect=QRectF(centre.x()-r,centre.y()-r,2*r,2*r)
+    for start in (40,220):
+        arc=QPainterPath(); arc.arcMoveTo(rect,start); arc.arcTo(rect,start,115); p.drawPath(arc)
+        a=math.radians(start+125); tip=QPointF(centre.x()+r*math.cos(a),centre.y()-r*math.sin(a))
+        along=QPointF(-math.sin(a),-math.cos(a)); out=QPointF(math.cos(a),-math.sin(a))
+        arrow=QPainterPath(); arrow.moveTo(tip+along*head*.55); arrow.lineTo(tip-along*head*.45+out*head*.6)
+        arrow.lineTo(tip-along*head*.45-out*head*.6); arrow.closeSubpath()
+        p.save(); p.setPen(Qt.PenStyle.NoPen); p.setBrush(colour); p.drawPath(arrow); p.restore()
+    p.restore()
 
 
 def paint_mark(p,centre,side,colour,style,peak,family=None):

@@ -150,6 +150,18 @@ class PetTests(unittest.TestCase):
         p=self.pet;p.preview_binding('peek');self.assertEqual(p.state,'peek');p.bubble_text()
 
 
+class PeakDefaultsTests(unittest.TestCase):
+    def test_by_default_a_switch_in_the_balance_box_and_old_defaults_move_once(self):
+        from importlib import import_module
+        appearance=import_module(module.__package__+'.appearance').appearance
+        fresh=appearance({})
+        self.assertEqual((fresh['peak_badge_place'],fresh['peak_badge_size'],fresh['peak_countdown_size']),('quota',15,15))
+        old=appearance(dict(appearance=dict(peak_badge_place='pet',peak_badge_size=12,peak_countdown_size=11,peak_badge_x=16)))
+        self.assertEqual((old['peak_badge_place'],old['peak_badge_size'],old['peak_countdown_size'],old['peak_badge_x']),('quota',15,15,24))
+        chosen=appearance(dict(appearance=dict(peak_badge_place='pet',peak_badge_size=12,peak_sizes_rev=2)))
+        self.assertEqual((chosen['peak_badge_place'],chosen['peak_badge_size']),('pet',12))  # a later choice stays
+
+
 class PeakBadgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -157,7 +169,8 @@ class PeakBadgeTests(unittest.TestCase):
 
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.path=pathlib.Path(self.temp.name)/'settings.json'
-        save_atomic(self.path,dict(appearance=dict(audio_muted=True)))
+        # Most cases here are about the mark beside the pet, which is no longer the default place.
+        save_atomic(self.path,dict(appearance=dict(audio_muted=True,peak_badge_place='pet',peak_sizes_rev=2)))
         self.patch=patch.object(module,'SETTINGS',self.path);self.patch.start()
         self.pet=module.Pet(offline=True);self.pet.timer.stop();self.pet.slow_timer.stop();self.pet.hover_timer.stop()
         self.pet.show();self.pet.update_layout()
@@ -165,7 +178,7 @@ class PeakBadgeTests(unittest.TestCase):
     def tearDown(self):
         self.pet.voice.stop();self.pet.hide();self.patch.stop();self.temp.cleanup()
 
-    def test_shown_by_default_in_the_lower_left_of_the_pet(self):
+    def test_shown_in_the_lower_left_of_the_pet_when_placed_there(self):
         p=self.pet;b=p.peak_badge;self.assertTrue(b.isVisible())
         r=p.pet_rect;s=p.scale_factor;c=b.geometry().center()
         self.assertLess(c.x(),(r.left()+r.width()*.3)*s);self.assertGreater(c.x(),r.left()*s+2)
@@ -227,7 +240,10 @@ class PeakBadgeTests(unittest.TestCase):
         p=self.pet;b=p.peak_badge;p.set_option('peak_badge_place','quota')
         self.assertFalse(b.isVisible());self.assertFalse(b.countdown.isVisible())
         balance=p.quota_display_label();hit=p.quota_hit_rect()
-        mark=QPointF(hit.left()+hit.height()*.4,hit.center().y());rest=QPointF(hit.left()+hit.width()*.6,hit.center().y())
+        mark=p.peak_switch_rect().center();rest=QPointF(hit.left()+hit.width()*.6,hit.center().y())
+        self.assertLess(p.peak_switch_rect().right(),hit.left())  # the switch sits outside the box, at its left
+        box=p.quota_rect.size();p.set_option('peak_badge',False);self.assertEqual(p.quota_rect.size(),box)  # the box is unchanged
+        p.set_option('peak_badge',True);hit=p.quota_hit_rect();mark=p.peak_switch_rect().center();rest=QPointF(hit.left()+hit.width()*.6,hit.center().y())
         self.assertTrue(b.hit(mark));self.assertFalse(b.hit(rest))
         def click(at):
             for kind,buttons in ((QEvent.Type.MouseButtonPress,Qt.MouseButton.LeftButton),(QEvent.Type.MouseButtonRelease,Qt.MouseButton.NoButton)):
@@ -235,7 +251,7 @@ class PeakBadgeTests(unittest.TestCase):
                 (p.mousePressEvent if kind==QEvent.Type.MouseButtonPress else p.mouseReleaseEvent)(e)
         refreshed=[];p.refresh_quota=lambda:refreshed.append(1)
         click(mark);self.assertEqual(p.options['peak_badge_quota_view'],'peak')
-        self.assertRegex(p.quota_display_label(),r'^(高峰|谷时) · \d{2,}h\d{2}m\d{2}s后转(谷时|高峰)$')
+        self.assertRegex(p.quota_display_label(),r'^(峰|谷) · \d{2,}h\d{2}m\d{2}s$')
         click(mark);self.assertEqual(p.quota_display_label(),balance)
         click(rest);self.assertEqual(refreshed,[1])  # the rest of the box still refreshes the balance
         self.assertFalse(p.grab().toImage().isNull())

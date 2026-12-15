@@ -3,6 +3,7 @@
 
 Every feature is a separate package, downloaded only when the user installs it (ext_store.py) and loaded by
 ext_host.py. Rules for installing, dependencies and updates: extensions.py and docs/extensions/README.md."""
+import pathlib
 from PySide6.QtCore import Qt,QUrl
 from PySide6.QtGui import QDesktopServices,QTextDocument
 from PySide6.QtWidgets import (QWidget,QHBoxLayout,QVBoxLayout,QListWidget,QListWidgetItem,QLabel,QPushButton,QCheckBox,QTabWidget,
@@ -13,6 +14,9 @@ from .ext_host import PROFILE
 from .paths import ROOT,UPDATE_REPOSITORY
 
 DOCS=ROOT/'docs'
+# The intro documents live in the program package: a one-click update replaces it, but never touches docs/.
+INTRO=ROOT/__package__/'extension_docs'
+if not INTRO.is_dir(): INTRO=pathlib.Path(__file__).resolve().parent/'extension_docs'
 LIST_WIDTH=150
 BADGES={'none':('未安装','#eef1f5','#5b6b80'),'downloading':('下载中','#e8f1fb','#185fa5'),'off':('已安装 · 未启用','#eef1f5','#5b6b80'),
         'on':('已启用','#e7f4ec','#2b7a4b'),'update':('有更新','#fbf1de','#8a5a0b'),'error':('无法加载','#fbe9e7','#a33a22')}
@@ -59,7 +63,7 @@ class ExtensionCenter(QWidget):
         self.check_button=QPushButton('检查功能包更新'); self.check_button.clicked.connect(self.check); actions.addWidget(self.check_button)
         actions.addStretch(1); detail.addLayout(actions)
         self.update_note=QLabel(); self.update_note.setWordWrap(True); self.update_note.setObjectName('extensionUpdate'); detail.addWidget(self.update_note)
-        self.tabs=QTabWidget(); detail.addWidget(self.tabs,1)
+        self.tabs=QTabWidget(); self.tabs.setObjectName('extensionTabs'); self.tabs.setDocumentMode(True); detail.addWidget(self.tabs,1)
         self.intro=self.browser(); self.tabs.addTab(self.intro,'介绍')
         demo=QWidget(); demo_layout=QVBoxLayout(demo); demo_layout.setContentsMargins(12,12,12,12)
         self.demo_text=QLabel(); self.demo_text.setWordWrap(True); demo_layout.addWidget(self.demo_text)
@@ -70,9 +74,18 @@ class ExtensionCenter(QWidget):
             label=QLabel('安装后在这里设置这项功能。'); label.setAlignment(Qt.AlignmentFlag.AlignCenter); label.setObjectName('settingsLabel')
             self.placeholders[ext_id]=label; self.settings_stack.addWidget(label)
         self.dev=self.browser(); self.tabs.addTab(self.dev,'开发文档')
-        self.setStyleSheet('QLabel#extensionTitle{font-size:17px;font-weight:600;}'
+        self.setStyleSheet('QLabel#extensionTitle{font-size:19px;font-weight:700;color:#1d3557;}'
                            'QLabel#extensionUpdate{background:#fbf1de;color:#8a5a0b;border-radius:6px;padding:6px 10px;}'
-                           'QListWidget#extensionList::item{padding:8px 6px;}')
+                           'QListWidget#extensionList{background:#ffffff;border:1px solid #d3deeb;border-radius:8px;padding:4px;outline:0;}'
+                           'QListWidget#extensionList::item{padding:8px 8px;margin:2px 0;border-radius:6px;color:#24364d;}'
+                           'QListWidget#extensionList::item:hover{background:#eaf1fb;}'
+                           'QListWidget#extensionList::item:selected{background:#2f6db5;color:#ffffff;}'
+                           'QTabWidget#extensionTabs::pane{border:1px solid #d3deeb;border-radius:0 0 8px 8px;top:-1px;}'
+                           'QTabWidget#extensionTabs QTabBar::tab{background:transparent;border:none;border-bottom:3px solid transparent;'
+                           'padding:7px 16px;color:#5b6b80;}'
+                           'QTabWidget#extensionTabs QTabBar::tab:hover{color:#1d4f8f;background:#eaf1fb;}'
+                           'QTabWidget#extensionTabs QTabBar::tab:selected{color:#1d4f8f;font-weight:700;background:#ffffff;'
+                           'border-bottom:3px solid #2f6db5;}')
         for ext_id in extensions.IDS:
             if self.host.get(ext_id) is not None: self.build_page(ext_id)
         self.list.setCurrentRow(0)
@@ -114,7 +127,7 @@ class ExtensionCenter(QWidget):
         if row<0: return
         self.current=extensions.IDS[row]; ext=extensions.get(self.current)
         self.settings_stack.setCurrentWidget(self.settings_pages.get(self.current,self.placeholders[self.current]))
-        self.show_doc(self.intro,DOCS/ext['intro']); self.show_dev_doc()
+        self.show_doc(self.intro,INTRO/ext['intro']); self.show_dev_doc()
         demo=ext['demo']
         self.demo_text.setText(demo['title'] if demo else '演示视频还在制作中。做好后会放在这里，点击在浏览器中观看。')
         self.demo_button.setVisible(bool(demo and demo.get('url')))
@@ -124,7 +137,7 @@ class ExtensionCenter(QWidget):
         view.setFont(font(self.pet.options['font_family'],int(self.pet.options['ui_font_size'])))
         view.setSearchPaths([str(DOCS),str(DOCS/'extensions'),str(path.parent)])
         if path.is_file(): view.setSource(QUrl.fromLocalFile(str(path)),QTextDocument.ResourceType.MarkdownResource)
-        else: view.setPlainText(f'找不到文档：{path}\n请重新解压完整程序包。')
+        else: view.setPlainText(f'找不到文档：{path}\n可以在「版本与更新」下载完整程序包，解压后覆盖安装。')
 
     def doc_url(self,ext_id):
         prefix=PROFILE.get('source_prefix','')
@@ -187,25 +200,28 @@ class ExtensionCenter(QWidget):
         ext=extensions.get(ext_id); parts=[]
         if not extensions.installed(ext_id):
             package=self.available(ext_id)
-            parts.append(f'功能包 {size_text(package)}' if package else '功能包（安装时下载）')
+            if package: parts.append(f'安装时下载功能包（{size_text(package)}）')
+            elif self.index_error: parts.append('功能包大小暂时读不到：功能包列表读取失败，可以点「检查功能包更新」重试')
+            else: parts.append('安装时下载功能包（正在读取大小…）')
         loaded=self.host.get(ext_id)
         if ext['extra'] and (loaded is None or loaded.needs_download()): parts.append(ext['extra'])
-        return '需要下载：'+'；'.join(parts) if parts else '已下载完成'
+        return '；'.join(parts)+'。' if parts else '已下载完成，不需要再下载。'
 
     def refresh(self):
         for row in range(self.list.count()):
             item=self.list.item(row); ext_id=item.data(Qt.ItemDataRole.UserRole); text,_,_=BADGES[self.state(ext_id)]
-            item.setText(extensions.get(ext_id)['name']+'\n'+text)
+            item.setText(extensions.get(ext_id)['name']+'\n'+text); item.setToolTip(f"{extensions.get(ext_id)['name']}：{text}")
         ext=extensions.get(self.current); state=self.state(self.current); settings=self.pet.settings
         text,background,colour=BADGES[state]
         mine=self.installed_version(self.current); package=self.available(self.current)
-        self.title.setText(ext['name']); self.version.setText('v'+mine if mine else (f"最新 v{package['version']}" if package else ''))
+        self.title.setText(ext['name']); self.version.setText(f'已安装 v{mine}' if mine else (f"功能包 v{package['version']}" if package else ''))
         self.summary.setText(ext['summary'].format(name=PROFILE['name']))
         size=self.describe_size(self.current)
         if self.current in self.progress and state=='downloading': size=self.progress[self.current]
         if state=='error': size=self.host.errors.get(self.current,'功能包无法加载，可以卸载后重新安装。')
         self.size.setText(size)
-        self.badge.setText(text); self.badge.setStyleSheet(f'background:{background};color:{colour};border-radius:6px;padding:2px 8px;')
+        self.badge.setText(text); self.badge.setStyleSheet(f'background:{background};color:{colour};border:1px solid {colour};'
+                                                           'border-radius:10px;padding:2px 10px;font-weight:600;')
         on_disk=extensions.installed(self.current); loaded=self.host.get(self.current) is not None
         self.install_button.setVisible(not on_disk or state=='downloading')
         self.install_button.setText('取消下载' if state=='downloading' else '安装')

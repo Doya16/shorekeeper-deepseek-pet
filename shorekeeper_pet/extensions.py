@@ -17,18 +17,18 @@ from . import ext_store
 CATALOG=(
     dict(id='voice',name='语音指令',key='voice_commands',
          summary='说「{name}，摸摸头」，她做对应的动作。本地离线识别，声音不上传。',
-         extra='还需要下载约 230 MB 的识别模型（DeepSeek Harness 已下载过时直接复用）',files='识别模型（约 230 MB）',
-         intro='extensions/intro/voice-commands.md',doc='voice-commands.md',demo=None,needs=(),hard=False),
+         extra='启用前还要下载约 230 MB 的识别模型（DeepSeek Harness 已下载过的直接复用）',files='识别模型（约 230 MB）',
+         intro='voice-commands.md',doc='voice-commands.md',demo=None,needs=(),hard=False),
     dict(id='chat_model',name='对话模型',key='chat_model',
          summary='填入你自己的 API Key，她用 DeepSeek、Gemini 等模型回复你打的字。',extra='',files='',
-         intro='extensions/intro/chat-model.md',doc='chat-model.md',demo=None,needs=('typing','voice'),hard=True,
+         intro='chat-model.md',doc='chat-model.md',demo=None,needs=('typing','voice'),hard=True,
          reason='对话模型需要一种对她说话的方式。'),
     dict(id='interface',name='外部程序接口',key='external_interface',
          summary='本机 WebSocket / HTTP 接口，让你自己的程序控制她说话、显示字幕和做动作。',extra='',files='',
-         intro='extensions/intro/external-interface.md',doc='external-interface.md',demo=None,needs=(),hard=False),
+         intro='external-interface.md',doc='external-interface.md',demo=None,needs=(),hard=False),
     dict(id='typing',name='打字输入框',key='chat_input',
          summary='桌宠下方的输入框，随她移动；把你打的字交给其他拓展功能处理。',extra='',files='',
-         intro='extensions/intro/chat-input.md',doc='chat-input.md',demo=None,needs=('chat_model','interface','voice'),hard=False,
+         intro='chat-input.md',doc='chat-input.md',demo=None,needs=('chat_model','interface','voice'),hard=False,
          reason='打字输入框本身不处理消息，需要另一项功能来处理你打的字。'),
 )
 IDS=tuple(e['id'] for e in CATALOG)

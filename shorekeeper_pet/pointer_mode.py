@@ -33,11 +33,11 @@ class PointerMode:
         if not hasattr(p,'pet_rect'): return
         local=p.mapFromGlobal(QCursor.pos())
         p.update_quota_cursor(local)
-        over=p.pet_rect.contains(local/p.scale_factor) or p.quota_hit_rect().contains(local)
+        over=p.pet_rect.contains(local/p.scale_factor) or p.quota_hit_rect().contains(local) or p.peak_quota_hit(local)
         self.avatar_opacity=1-p.options['locked_hover_transparency']/100 if p.locked and over else 1.0
         # The lock and quota remain usable. Preserve a control's mouse grab while
         # pressed, so dragging out cancels the click instead of clicking behind it.
-        control=(p.lock_button.isVisible() and p.lock_button.geometry().contains(local)) or p.quota_hit_rect().contains(local)
+        control=(p.lock_button.isVisible() and p.lock_button.geometry().contains(local)) or p.quota_hit_rect().contains(local) or p.peak_quota_hit(local)
         held=p.lock_button.isDown() or p.quota_press is not None
         # Never capture an underlying application's drag when it crosses a control.
         down=bool(QGuiApplication.mouseButtons() & Qt.MouseButton.LeftButton)

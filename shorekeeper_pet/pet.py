@@ -300,15 +300,22 @@ class Pet(PetRenderer,QWidget):
     def peak_quota_view(self):
         return self.peak_in_quota() and self.options['peak_badge_quota_view']=='peak' and hasattr(self,'peak_badge')
 
-    def peak_quota_zone(self):
-        """The mark's part of the balance box, in the box's own (unscaled) units."""
-        bar_height=self.quota_base_height/self.quota_pet_factor
-        return bar_height*.9
+    def peak_switch_room(self,bar_height):
+        """Room the switch takes beside the balance box (its diameter and a gap), in scene units; 0 when not shown."""
+        return bar_height*.94 if self.peak_in_quota() else 0
+
+    def peak_switch_scene_rect(self):
+        """The switch, just outside the balance box at its left, in scene units (the box itself is unchanged)."""
+        if not self.peak_in_quota() or self.quota_rect.isEmpty(): return QRectF()
+        r=self.quota_rect; side=r.height()*.82; gap=r.height()*.12
+        return QRectF(r.left()-gap-side,r.center().y()-side/2,side,side)
+
+    def peak_switch_rect(self):
+        r=self.peak_switch_scene_rect(); s=self.scale_factor
+        return QRectF(r.x()*s,r.y()*s,r.width()*s,r.height()*s)
 
     def peak_quota_hit(self,local):
-        if not self.peak_in_quota(): return False
-        r=self.quota_hit_rect(); zone=r.height()*.9
-        return QRectF(r.left(),r.top(),zone,r.height()).contains(local)
+        return self.peak_switch_rect().contains(QPointF(local))
 
     def toggle_peak_quota(self):
         self.set_option('peak_badge_quota_view','balance' if self.options['peak_badge_quota_view']=='peak' else 'peak')
@@ -325,7 +332,7 @@ class Pet(PetRenderer,QWidget):
         rect=self.quota_hit_rect()
         if self.quota_resize.active or (not self.locked and edge_at(local,rect)):
             shape=Qt.CursorShape.SizeHorCursor
-        elif rect.contains(local):shape=Qt.CursorShape.PointingHandCursor
+        elif rect.contains(local) or self.peak_quota_hit(local):shape=Qt.CursorShape.PointingHandCursor
         else:shape=Qt.CursorShape.ArrowCursor
         if self.cursor().shape()!=shape:self.setCursor(shape)
 
@@ -597,7 +604,7 @@ class Pet(PetRenderer,QWidget):
         self.quota_press=None; self.quota_click_cancelled=False
         if self.quota_resize.begin(event,self.quota_hit_rect(),self.quota_base_width*self.scale_factor):
             self.drag_offset=None; return
-        if event.button()==Qt.MouseButton.LeftButton and self.quota_hit_rect().contains(event.position()):
+        if event.button()==Qt.MouseButton.LeftButton and (self.quota_hit_rect().contains(event.position()) or self.peak_quota_hit(event.position())):
             self.hover_timer.stop(); self.click_timer.stop(); self.drag_offset=None
             self.quota_press=event.globalPosition(); event.accept(); return
         if self.locked: event.accept(); return
@@ -626,7 +633,7 @@ class Pet(PetRenderer,QWidget):
         if self.quota_resize.finish(event): return
         if event.button()==Qt.MouseButton.LeftButton and self.quota_press is not None:
             moved=(event.globalPosition()-self.quota_press).manhattanLength()>QApplication.startDragDistance()
-            refresh=not moved and not self.quota_click_cancelled and self.quota_hit_rect().contains(event.position())
+            refresh=not moved and not self.quota_click_cancelled and (self.quota_hit_rect().contains(event.position()) or self.peak_quota_hit(event.position()))
             self.quota_press=None
             if refresh and self.peak_quota_hit(event.position()): self.toggle_peak_quota()
             elif refresh: self.refresh_quota()
