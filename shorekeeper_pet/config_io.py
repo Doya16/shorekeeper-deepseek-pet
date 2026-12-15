@@ -112,6 +112,8 @@ def export_bundle(destination,settings,root,portable=False):
             path=root/'integrations/deepseek'/name
             if path.is_file(): files[path.relative_to(root).as_posix()]=path
         for file in (root/'shorekeeper_pet').glob('*.py'): files[file.relative_to(root).as_posix()]=file
+        # The 拓展功能 intro documents (extension_center.py) are part of the program, so one-click updates carry them.
+        for file in (root/'shorekeeper_pet'/'extension_docs').glob('*.md'): files[file.relative_to(root).as_posix()]=file
         for file in (root/'docs').rglob('*'):
             if file.is_file() and file.suffix.lower() in ('.md','.png','.jpg','.gif'): files[file.relative_to(root).as_posix()]=file
     manifest=dict(format='shorekeeper-portable' if portable else 'shorekeeper-profile',schema_version=7,created_at=time.time(),warnings=warnings,files={name:dict(bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for name,p in files.items()})
